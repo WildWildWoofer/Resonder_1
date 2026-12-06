@@ -1,6 +1,9 @@
 name: Build self-hosted Responder-1 AI
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['field/**', 'assistant/**', '.github/workflows/self-hosted-ai.yml']
 permissions:
   contents: read
   pages: write
@@ -20,11 +23,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Test field engine
+        run: node field/test.mjs
       - name: Stage app
         run: |
           mkdir -p _site/assistant/runtime _site/assistant/models/qwen-responder
           cp index.html manifest.webmanifest sw.js icon-192.png icon-512.png .nojekyll _site/
           cp assistant/index.html assistant/app.js assistant/model-worker.js assistant/sw.js assistant/voice.js assistant/speech-worker.js assistant/manifest.webmanifest _site/assistant/
+          cp -r field _site/field
           npm pack @huggingface/transformers@3.8.1
           tar -xzf huggingface-transformers-3.8.1.tgz
           cp package/dist/transformers.min.js package/dist/ort-wasm-simd-threaded.jsep.* _site/assistant/runtime/
@@ -51,7 +57,7 @@ jobs:
           from pathlib import Path
           import json, shutil, hashlib
           repo="onnx-community/whisper-tiny.en"
-          revision=HfApi().model_info(repo,revision="3a6d57e").sha
+          revision=HfApi().model_info(repo,revision="3a6d57ee9c665610614068e8592d8baee0188181").sha
           dest=Path("_site/assistant/models/whisper-tiny-en")
           snapshot_download(repo,revision=revision,local_dir=dest,allow_patterns=["*.json","*.txt","README.md","LICENSE*","onnx/encoder_model_quantized.onnx","onnx/decoder_model_merged_quantized.onnx"])
           shutil.rmtree(dest/".cache",ignore_errors=True)
