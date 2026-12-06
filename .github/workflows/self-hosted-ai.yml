@@ -24,7 +24,7 @@ jobs:
         run: |
           mkdir -p _site/assistant/runtime _site/assistant/models/qwen-responder
           cp index.html manifest.webmanifest sw.js icon-192.png icon-512.png .nojekyll _site/
-          cp assistant/index.html assistant/app.js assistant/model-worker.js assistant/sw.js assistant/voice.js assistant/speech-worker.js _site/assistant/
+          cp assistant/index.html assistant/app.js assistant/model-worker.js assistant/sw.js assistant/voice.js assistant/speech-worker.js assistant/manifest.webmanifest _site/assistant/
           npm pack @huggingface/transformers@3.8.1
           tar -xzf huggingface-transformers-3.8.1.tgz
           cp package/dist/transformers.min.js package/dist/ort-wasm-simd-threaded.jsep.* _site/assistant/runtime/
