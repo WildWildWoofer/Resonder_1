@@ -24,7 +24,7 @@ jobs:
         run: |
           mkdir -p _site/assistant/runtime _site/assistant/models/qwen-responder
           cp index.html manifest.webmanifest sw.js icon-192.png icon-512.png .nojekyll _site/
-          cp assistant/index.html assistant/app.js assistant/model-worker.js assistant/sw.js _site/assistant/
+          cp assistant/index.html assistant/app.js assistant/model-worker.js assistant/sw.js assistant/voice.js assistant/speech-worker.js _site/assistant/
           npm pack @huggingface/transformers@3.8.1
           tar -xzf huggingface-transformers-3.8.1.tgz
           cp package/dist/transformers.min.js package/dist/ort-wasm-simd-threaded.jsep.* _site/assistant/runtime/
@@ -46,7 +46,21 @@ jobs:
           shutil.copyfile(hf_hub_download("Qwen/Qwen2.5-0.5B-Instruct","LICENSE",revision="7ae557604adf67be50417f59c2c2f167def9a775"),dest/"LICENSE")
           (dest/"provenance.json").write_text(json.dumps({"model":repo,"revision":revision,"sha256":hashlib.file_digest(model.open("rb"),"sha256").hexdigest(),"tuning":"prompt-only; not FRL adapter"},indent=2))
           PY
+          python - <<'PY'
+          from huggingface_hub import snapshot_download, HfApi, hf_hub_download
+          from pathlib import Path
+          import json, shutil, hashlib
+          repo="onnx-community/whisper-tiny.en"
+          revision=HfApi().model_info(repo,revision="3a6d57e").sha
+          dest=Path("_site/assistant/models/whisper-tiny-en")
+          snapshot_download(repo,revision=revision,local_dir=dest,allow_patterns=["*.json","*.txt","README.md","LICENSE*","onnx/encoder_model_quantized.onnx","onnx/decoder_model_merged_quantized.onnx"])
+          shutil.rmtree(dest/".cache",ignore_errors=True)
+          files=[dest/"onnx/encoder_model_quantized.onnx",dest/"onnx/decoder_model_merged_quantized.onnx"]
+          assert all(p.stat().st_size>1_000_000 for p in files)
+          (dest/"provenance.json").write_text(json.dumps({"model":repo,"revision":revision,"license":"Apache-2.0","sha256":{p.name:hashlib.file_digest(p.open("rb"),"sha256").hexdigest() for p in files}},indent=2))
+          PY
           du -sh _site
+          test "$(du -sb _site | cut -f1)" -lt 950000000
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
