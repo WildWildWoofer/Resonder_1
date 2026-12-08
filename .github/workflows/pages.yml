@@ -29,6 +29,22 @@ jobs:
           cp -r assistant field rppg _site/
           test -s _site/rppg/index.html
           test -s _site/rppg/sw.js
+      - name: Build pinned local Face Landmarker assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/frl-landmarks _site/rppg/landmark-assets/wasm
+          ROOT="$PWD"
+          cd /tmp/frl-landmarks
+          npm install --no-audit --no-fund --save-exact @mediapipe/tasks-vision@0.10.21 esbuild@0.25.0
+          printf 'export { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";\n' > entry.mjs
+          ./node_modules/.bin/esbuild entry.mjs --bundle --format=iife --global-name=MPVision --outfile="$ROOT/_site/rppg/landmark-assets/vision.js"
+          cp node_modules/@mediapipe/tasks-vision/wasm/* "$ROOT/_site/rppg/landmark-assets/wasm/"
+          curl --fail --location --retry 3 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task' -o "$ROOT/_site/rppg/landmark-assets/face_landmarker.task"
+          test -s "$ROOT/_site/rppg/landmark-assets/face_landmarker.task"
+          test -s "$ROOT/_site/rppg/landmark-assets/vision.js"
+          node --check "$ROOT/_site/rppg/landmark-worker.js"
+          node --check "$ROOT/_site/rppg/pulse-worker.js"
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:
