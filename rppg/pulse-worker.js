@@ -117,45 +117,82 @@ function foreheadSample(image,r,model){
  const rgb=cells.map(c=>[0,1,2].map(k=>c.reduce((s,p)=>s+p.rgb[k],0)/c.length));
  return {rgb,raw:[0,1,2].map(k=>rgb.reduce((s,p)=>s+p[k],0)/3),model:ref,coverage:n/total,clip:clipped/total};
 }
+function grayFrame(im){const g=new Uint8Array(W*H);for(let i=0,j=0;i<g.length;i++,j+=4)g[i]=(77*im[j]+150*im[j+1]+29*im[j+2])>>8;return g}
+function pickFeatures(g,b){
+ const [x,y,w,h]=b,out=[],step=Math.max(5,Math.round(w/18));
+ for(let j=Math.max(7,Math.round(y+.24*h));j<Math.min(H-7,y+.79*h);j+=step)for(let i=Math.max(7,Math.round(x+.18*w));i<Math.min(W-7,x+.82*w);i+=step){
+ let xx=0,yy=0,xy=0;for(let v=-2;v<=2;v++)for(let u=-2;u<=2;u++){const k=(j+v)*W+i+u,dx=g[k+1]-g[k-1],dy=g[k+W]-g[k-W];xx+=dx*dx;yy+=dy*dy;xy+=dx*dy}
+ const score=(xx+yy-Math.sqrt((xx-yy)**2+4*xy*xy))/2;if(score>100)out.push({x:i,y:j,score})}
+ const selected=[];for(const p of out.sort((a,b)=>b.score-a.score)){if(selected.every(q=>Math.hypot(p.x-q.x,p.y-q.y)>Math.max(8,w*.09)))selected.push(p);if(selected.length===14)break}return selected
+}
+function matchPatch(a,b,x,y,px,py,radius=10){
+ x=Math.round(x);y=Math.round(y);px=Math.round(px);py=Math.round(py);const r=4,n=81;if(x<r||x>=W-r||y<r||y>=H-r)return null;
+ const ref=new Float32Array(n);let sum=0,sq=0,k=0;for(let v=-r;v<=r;v++)for(let u=-r;u<=r;u++){const q=a[(y+v)*W+x+u];ref[k++]=q;sum+=q;sq+=q*q}
+ const variance=sq-sum*sum/n;if(variance<180)return null;let best=-1,bx=0,by=0;
+ for(let j=Math.max(r,py-radius);j<=Math.min(H-r-1,py+radius);j++)for(let i=Math.max(r,px-radius);i<=Math.min(W-r-1,px+radius);i++){
+ let sb=0,ss=0,dot=0,k=0;for(let v=-r;v<=r;v++)for(let u=-r;u<=r;u++){const q=b[(j+v)*W+i+u];sb+=q;ss+=q*q;dot+=q*ref[k++]}
+ const den=Math.sqrt(variance*Math.max(0,ss-sb*sb/n));if(den<1)continue;const c=(dot-sum*sb/n)/den;if(c>best){best=c;bx=i;by=j}}
+ return best>=.82?{x:bx,y:by,score:best}:null
+}
+function transformPoint(p,m){return [m.a*p[0]-m.b*p[1]+m.tx,m.b*p[0]+m.a*p[1]+m.ty]}
+function fitMotion(pairs){
+ if(pairs.length<5)return null;let best=null;
+ for(let i=0;i<pairs.length;i++)for(let j=i+1;j<pairs.length;j++){
+ const p=pairs[i],q=pairs[j],dx=q.x-p.x,dy=q.y-p.y,ex=q.nx-p.nx,ey=q.ny-p.ny,d=dx*dx+dy*dy;if(d<100)continue;
+ const a=(dx*ex+dy*ey)/d,b=(dx*ey-dy*ex)/d,scale=Math.hypot(a,b);if(scale<.82||scale>1.22||Math.abs(Math.atan2(b,a))>.24)continue;
+ const m={a,b,tx:p.nx-a*p.x+b*p.y,ty:p.ny-b*p.x-a*p.y};const v=pairs.filter(p=>{const z=transformPoint([p.x,p.y],m);return Math.hypot(z[0]-p.nx,z[1]-p.ny)<=2.5});
+ if(!best||v.length>best.v.length)best={...m,v}}
+ if(!best||best.v.length<5||best.v.length<Math.ceil(pairs.length*.60))return null;
+ const v=best.v,n=v.length,mean=k=>v.reduce((s,p)=>s+p[k],0)/n,x=mean('x'),y=mean('y'),nx=mean('nx'),ny=mean('ny');let d=0,a=0,b=0;
+ for(const p of v){const dx=p.x-x,dy=p.y-y,ex=p.nx-nx,ey=p.ny-ny;d+=dx*dx+dy*dy;a+=dx*ex+dy*ey;b+=dx*ey-dy*ex}
+ if(d<100)return null;a/=d;b/=d;return {a,b,tx:nx-a*x+b*y,ty:ny-b*x-a*y,inliers:n}
+}
+function trackMotion(a,b,features){const pairs=[];for(const p of features){const q=matchPatch(a,b,p.x,p.y,p.x,p.y);if(!q)continue;const back=matchPatch(b,a,q.x,q.y,p.x,p.y,3);if(!back||Math.hypot(back.x-p.x,back.y-p.y)>1.6)continue;pairs.push({x:p.x,y:p.y,nx:q.x,ny:q.y})}return fitMotion(pairs)}
+function transformBox(box,m){const c=transformPoint([box[0]+box[2]/2,box[1]+box[3]/2],m),s=Math.hypot(m.a,m.b);return [c[0]-box[2]*s/2,c[1]-box[3]*s/2,box[2]*s,box[3]*s]}
+function within(b,e){return b[0]>=e[0]-2&&b[1]>=e[1]-2&&b[0]+b[2]<=e[0]+e[2]+2&&b[1]+b[3]<=e[1]+e[3]+2}
+
+let prevGray=null,features=[],trackPoint=null,lastVerify=-Infinity;
 let cv,cc,search,sc,detector,face=null,rawFace=null,anchor=null,roi=null,model=null,patches=null,buffer=[],previous=null,lastDetect=-Infinity,lastSeen=-Infinity,lastEstimate=-Infinity,lastPatch=-Infinity,lastT=-Infinity,miss=0,stable=0,confirmed=null,bpm=null,diag='',lastReport=0;
 function clearSignal(reason){buffer=[];previous=null;model=null;patches=null;lastPatch=-Infinity;confirmed=null;bpm=null;diag=reason}
-function reset(reason='Searching'){face=null;rawFace=null;anchor=null;roi=null;stable=0;miss=0;lastDetect=-Infinity;lastSeen=-Infinity;lastEstimate=-Infinity;lastT=-Infinity;clearSignal(reason)}
+function reset(reason='Searching'){prevGray=null;features=[];trackPoint=null;lastVerify=-Infinity;face=null;rawFace=null;anchor=null;roi=null;stable=0;miss=0;lastDetect=-Infinity;lastSeen=-Infinity;lastEstimate=-Infinity;lastT=-Infinity;clearSignal(reason)}
 function locate(pad,bounds){
  const pw=DW*pad,ph=DH*pad,px=(DW-pw)/2,py=(DH-ph)/2;
  sc.fillStyle='#111';sc.fillRect(0,0,DW,DH);sc.drawImage(cv,px,py,pw,ph);
  const [dx,dy,dw,dh]=bounds,rs=detector.detect(search,2,2).map(r=>[(r[0]-px)*W/pw,(r[1]-py)*H/ph,r[2]*W/pw,r[3]*H/ph]).filter(b=>b[2]>=45&&b[0]>=dx-4&&b[1]>=dy-4&&b[0]+b[2]<=dx+dw+4&&b[1]+b[3]<=dy+dh+4);
  const out=[];for(const b of rs.sort((a,b)=>b[2]*b[3]-a[2]*a[3]))if(!out.some(v=>iou(v,b)>.32))out.push(b);return out
 }
-function result(t,raw=null,valid=false){return {type:'frame',t,point:roi&&face?[roi[0]+roi[2]/2,roi[1]+roi[3]/2]:null,raw,bpm:valid?bpm:null,valid,reason:diag}}
+function result(t,raw=null,valid=false){return {type:'frame',t,point:face&&trackPoint?trackPoint.slice():null,raw,bpm:valid?bpm:null,valid,reason:diag}}
 function process(image,t,bounds,find){
- if(t-lastT>.35&&Number.isFinite(lastT))clearSignal('Frame gap');lastT=t;
- if(t-lastDetect>=.65){
-  lastDetect=t;let found=find(1,bounds);if(!found.length)found=find(.72,bounds);
+ const gap=t-lastT>.35&&Number.isFinite(lastT);if(gap)clearSignal('Frame gap');lastT=t;
+ const gray=grayFrame(image);let movement=0,tracked=false;
+ if(face&&prevGray&&!gap&&features.length>=5){const m=trackMotion(prevGray,gray,features);
+ if(m){const next=transformBox(face,m),p=transformPoint(trackPoint,m);if(within(next,bounds)&&p[0]>=0&&p[0]<W&&p[1]>=0&&p[1]<H){movement=Math.hypot(p[0]-trackPoint[0],p[1]-trackPoint[1])/Math.max(face[2],1);face=next;trackPoint=p;tracked=true}}}
+ if(!face||!tracked||t-lastDetect>=.85){
+  lastDetect=t;let found=find(1,bounds);if(!found.length&&!tracked)found=find(.72,bounds);
   if(found.length>1){reset('Multiple faces');lastDetect=t;return result(t)}
   if(found.length===1){
-   const b=found[0],same=face&&iou(face,b)>.40;
-   if(!same){face=b.slice();anchor=null;roi=null;stable=1;clearSignal('Acquiring forehead')}
-   else{face=face.map((v,i)=>Math.abs(v-b[i])<Math.max(2,face[2]*.03)?v:v+.30*(b[i]-v));stable++}
-   rawFace=b;miss=0;lastSeen=t;
-  }else{miss++;if(miss>=2||t-lastSeen>1.4){reset('Searching for face');lastDetect=t;return result(t)}}
+   const b=found[0],same=face&&iou(face,b)>.38;
+   if(!same||!tracked){const r=forehead(b),p=[r[0]+r[2]/2,r[1]+r[3]/2];if(trackPoint)movement=Math.hypot(p[0]-trackPoint[0],p[1]-trackPoint[1])/Math.max(b[2],1);if(!same||movement>.025)clearSignal('Forehead reacquired');face=b.slice();trackPoint=p}
+   else{const r=forehead(b),p=[r[0]+r[2]/2,r[1]+r[3]/2];if(Math.hypot(p[0]-trackPoint[0],p[1]-trackPoint[1])>b[2]*.18){trackPoint=p;clearSignal('Forehead corrected')}face=face.map((v,i)=>v+.12*(b[i]-v))}
+   rawFace=b;lastVerify=t;tracked=true;
+  }else if(!tracked||t-lastVerify>1.8){reset('Searching for face');lastDetect=t;return result(t)}
  }
- if(!face||stable<2||t-lastSeen>1.4){diag='Searching for face';return result(t)}
- if(anchor){const d=Math.hypot(face[0]-anchor[0],face[1]-anchor[1])/anchor[2],s=Math.abs(Math.log(face[2]/anchor[2]));if(d>.075||s>.09){anchor=null;roi=null;clearSignal('Forehead moved')}}
- if(!anchor){anchor=face.slice();roi=forehead(anchor)}
- // Avoid stale sampling if the raw detector position suddenly moves away from the locked area.
- if(rawFace&&Math.hypot(rawFace[0]-anchor[0],rawFace[1]-anchor[1])/anchor[2]>.18){anchor=null;roi=null;clearSignal('Face moving');return result(t)}
+ if(!tracked||!face||!trackPoint||t-lastVerify>1.8){clearSignal('Tracking uncertain');return {...result(t),point:null}}
+ prevGray=gray;features=pickFeatures(gray,face);
+ const fw=Math.round(face[2]*.44),fh=Math.round(face[3]*.17);roi=[Math.round(trackPoint[0]-fw/2),Math.round(trackPoint[1]-fh/2),fw,fh];
+ if(movement>.025)clearSignal('Forehead moving');
  const m=foreheadSample(image,roi,model);
  if(!m){clearSignal('Forehead signal weak');return result(t)}
  if(!model)model=m.model;
  if(!patches&&t-lastPatch>=.8){lastPatch=t;patches=selectPatches(image,face,bounds)}
- const bg=backgroundRef(image,rawFace||face,patches);
+ const bg=backgroundRef(image,face,patches);
  if(!bg){buffer=[];previous=null;confirmed=null;bpm=null;patches=null;diag='Background unavailable';return result(t,m.raw,false)}
  const lum=m.raw.reduce((s,v)=>s+v,0)/3,norm=m.rgb.map(p=>p.reduce((s,v)=>s+v,0)/3/Math.max(lum,1));
  let motion=0,light=0,bgChange=0;
  if(previous){motion=norm.reduce((s,v,i)=>s+Math.abs(v-previous.norm[i]),0)/3;light=Math.abs(lum-previous.lum)/Math.max(previous.lum,1);bgChange=Math.max(...bg.map((p,i)=>Math.max(...p.map((v,c)=>Math.abs(v-previous.bg[i][c])/Math.max(previous.bg[i][c],10)))));}
  previous={norm,lum,bg};
- if(motion>.10||light>.10||bgChange>.09){clearSignal('Motion or background changed');return result(t,m.raw,false)}
- buffer.push({t,rgb:m.rgb,bg,motion,light,bgChange,clip:m.clip});while(buffer.length&&buffer[0].t<t-24)buffer.shift();
+ if(motion>.10||light>.10||bgChange>.09||movement>.025){clearSignal('Motion or background changed');return result(t,m.raw,false)}
+ buffer.push({t,rgb:m.rgb,bg,motion:Math.max(motion,movement),light,bgChange,clip:m.clip});while(buffer.length&&buffer[0].t<t-24)buffer.shift();
  const duration=t-buffer[0].t;diag='Collecting '+Math.min(20,Math.floor(duration))+'/20 s';
  if(duration>=20&&t-lastEstimate>=1.25){
   lastEstimate=t;const r=estimate(buffer);
