@@ -14,7 +14,7 @@ async function load(){
  try{return await loading}catch(e){loading=null;throw e}
 }
 function chunks(text){
- const sentences=text.match(/[^.!?]+(?:[.!?]+(?=\s|$)|$)|\S+/g)||[text];
+ const sentences=text.split(/(?<=[.!?])\s+/);
  return sentences.flatMap(s=>{const parts=s.trim().split(/\s+/);const out=[];let line='';for(const word of parts){if(line.length+word.length>180&&line){out.push(line);line=''}line+=(line?' ':'')+word}if(line)out.push(line);return out}).filter(Boolean);
 }
 async function drain(){if(running)return;running=true;try{while(queued){const job=queued;queued=null;try{const tts=await load();if(job.id!==latest)continue;for(const part of chunks(job.text)){if(job.id!==latest)break;const raw=await tts.generate(part,{voice:'af_heart',speed:1.0});if(job.id!==latest)break;const pcm=new Float32Array(raw.audio);self.postMessage({type:'chunk',id:job.id,pcm,rate:raw.sampling_rate},[pcm.buffer])}if(job.id===latest)send('done',{id:job.id})}catch(e){if(job.id===latest)send('error',{id:job.id,message:String(e.message||e)})}}}finally{running=false;if(queued)drain()}}
