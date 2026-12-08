@@ -67,9 +67,9 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --location --retry 8 --retry-delay 3 --retry-all-errors "${PAGE_URL%/}/conversation/" -o /tmp/conversation-live.html
-          grep -F 'Contextual Qwen conversation, v0.8' /tmp/conversation-live.html
+          grep -F 'Direct Qwen dialogue, v0.9' /tmp/conversation-live.html
           curl --fail --location --retry 5 --retry-all-errors "${PAGE_URL%/}/conversation/sw.js" -o /tmp/conversation-live-sw.js
-          grep -F 'responder-conversation-v02-ui08' /tmp/conversation-live-sw.js
+          grep -F 'responder-conversation-v02-ui09' /tmp/conversation-live-sw.js
 
           curl --fail --location --retry 5 --retry-all-errors "${PAGE_URL%/}/conversation/kokoro-worker.js" -o /tmp/kokoro-live.js
           grep -F 'kokoro-js@1.2.1' /tmp/kokoro-live.js
