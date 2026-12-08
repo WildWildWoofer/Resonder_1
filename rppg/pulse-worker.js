@@ -133,7 +133,7 @@ function process(image,t,bounds,g){
  if(!model)model=m.model;
  if(!patches&&t-lastPatch>=.8){lastPatch=t;patches=selectPatches(image,g.box,bounds)}
  const bg=backgroundRef(image,g.box,patches);
- if(!bg){clearSignal('Background unavailable');lastPatch=t;return result(t,p,m.raw)}
+ if(!bg){const retryAt=lastPatch;clearSignal('Background unavailable');lastPatch=retryAt;return result(t,p,m.raw)}
  const lum=m.raw.reduce((s,v)=>s+v,0)/3,norm=m.rgb.map(p=>p.reduce((s,v)=>s+v,0)/3/Math.max(lum,1));
  let motion=0,light=0,bgChange=0;
  if(previous){motion=norm.reduce((s,v,i)=>s+Math.abs(v-previous.norm[i]),0)/3;light=Math.abs(lum-previous.lum)/Math.max(previous.lum,1);bgChange=Math.max(...bg.map((p,i)=>Math.max(...p.map((v,c)=>Math.abs(v-previous.bg[i][c])/Math.max(previous.bg[i][c],10)))))}
