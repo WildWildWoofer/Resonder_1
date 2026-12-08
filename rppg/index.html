@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c151e"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="../icon-192.png"><title>FRL Pulse Lab | rPPG</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#0c151e;color:#e5f2f4;font:16px system-ui,-apple-system,sans-serif}main{max-width:620px;margin:auto;padding:20px 16px max(32px,env(safe-area-inset-bottom))}header{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:2px;color:#9ce0e4}h1{font-size:30px;letter-spacing:-1px;margin:16px 0 4px}h2{font-size:15px;margin:0 0 12px}p{line-height:1.5;margin:8px 0}.muted,small{color:#a2b9c5;font-size:13px}.card{background:#13232e;border:1px solid #294551;border-radius:18px;margin:12px 0;padding:16px}.warn{border-left:3px solid #e0bc7c;color:#f4d8ac;background:#22272a;padding:10px;font-size:13px}.camera{position:relative;background:#050b10;overflow:hidden;border-radius:14px;aspect-ratio:4/3}.camera video{position:absolute;width:1px;height:1px;opacity:.001;pointer-events:none}.camera canvas{position:absolute;width:100%;height:100%;inset:0;object-fit:contain}.camera .status{position:absolute;bottom:10px;left:10px;right:10px;padding:8px 10px;border-radius:9px;background:#071219d9;color:#c8f1ef;font-size:13px;pointer-events:none}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}button{min-height:48px;padding:12px;border-radius:11px;border:1px solid #41616e;color:#e5f2f4;background:#1d3541;font:inherit;font-weight:600;cursor:pointer}button.primary{background:#97e2df;color:#0b252c;border-color:#97e2df}button:disabled{opacity:.35;cursor:default}button:focus-visible,a:focus-visible{outline:3px solid #97e2df}a{color:#9ce0e4}.metric{font-size:60px;line-height:1;font-weight:650;letter-spacing:-3px;font-variant-numeric:tabular-nums}.metric span{font-size:18px;letter-spacing:0;color:#a2b9c5}.tag{display:inline-block;color:#9ce0e4;font-size:12px;letter-spacing:1px;text-transform:uppercase}progress{width:100%;height:7px;accent-color:#97e2df}canvas#plot{width:100%;height:92px;background:#0a1820;border-radius:10px;margin:14px 0 4px}dl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0;font-size:13px}dt{color:#a2b9c5}dd{margin:0;text-align:right}summary{cursor:pointer;color:#a2dbe1}label{display:block;font-size:14px;line-height:1.5;margin:12px 0}input[type=checkbox]{accent-color:#97e2df;width:18px;height:18px;vertical-align:middle}#state{min-height:48px}#demo{margin-top:8px;width:100%}[hidden]{display:none!important}
-</style></head><body><main><header><b>FIRST RESPONDER LABS</b><span>RESEARCH · 2.2</span></header><h1>Pulse Lab</h1><p class="muted">Camera-based pulse estimation · on-device only</p><p class="warn">Experimental, not clinically validated. Healthy consenting adult self-tests only. Never use for triage, diagnosis, treatment, or to decide whether to seek care. Use a validated device for medical measurements.</p>
-<section class="card"><h2>01 · Automatic face acquisition</h2><div class="camera"><video id="video" muted playsinline autoplay aria-hidden="true"></video><canvas id="preview" width="480" height="360" aria-label="Automatically framed live face preview"></canvas><div class="status" id="face-status" role="status">Camera off</div></div><p class="muted">Point the camera at one consenting adult. The app finds, centers and follows the face anywhere in the image. No alignment target. It automatically begins collecting when the signal is usable.</p><label><input id="consent" type="checkbox"> I consent to a local experimental self-test.</label><div class="row"><button class="primary" id="start" disabled>Start camera</button><button id="stop" disabled>Stop</button></div><div class="row" style="margin-top:8px"><button id="flip">Camera: front</button><button id="view">View: auto focus</button></div><button id="demo">Run synthetic demo</button><p id="camera-status" class="muted" role="status">Camera off. No video is recorded or uploaded.</p></section>
-<section class="card"><div class="tag" id="mode">Standby</div><div class="metric"><b id="bpm">—</b> <span>BPM</span></div><p id="state" role="status" aria-live="polite">Start the camera or try a synthetic signal.</p><progress id="progress" max="20" value="0" aria-label="Collection progress"></progress><canvas id="plot" width="600" height="120" aria-label="Relative pulse waveform"></canvas><small>Relative, normalized signal (not ECG or calibrated PPG amplitude).</small><dl><dt>Region agreement</dt><dd id="regions">—</dd><dt>Spectral concentration</dt><dd id="quality">—</dd><dt>Frame rate</dt><dd id="fps">—</dd><dt>Face tracking</dt><dd id="tracking">—</dd><dt>Preview zoom</dt><dd id="zoom">—</dd><dt>Lens focus</dt><dd id="lens">—</dd><dt>Accepted pixels</dt><dd id="coverage">—</dd><dt>Spatial scatter</dt><dd id="scatter">—</dd><dt>Background reference</dt><dd id="background">—</dd><dt>Window</dt><dd>20 seconds</dd></dl><div class="row"><button id="save" disabled>Save reading</button><button id="export" disabled>Export JSON (0)</button></div><small>Only explicitly saved experimental estimates, timestamps and quality metadata are exported; no raw video, names or patient details. Reload clears the record.</small></section>
-<details class="card"><summary>Method and limitations</summary><p class="muted">Local full-frame frontal-face cascade with close-range fallback and smoothed bounding-box tracking; independent automatic digital pan and crop; best-effort continuous optical focus where supported; no hardware zoom or forced alignment; relative forehead and cheek regions (not landmark detection); adaptive chromaticity and luminance outlier filtering, robust tile sampling, clipping and glare rejection; background spectral interference veto; timestamp-based resampling at 20 Hz; overlapping 1.6-second POS windows and tapered spectral search from 40–190 BPM. At least two regions must agree. Two consecutive estimates must agree before display. Quality is a heuristic, not a validated confidence probability. The detector can fail for occlusions, pose, poor illumination or diverse appearances. Pixel filtering is adaptive rather than a fixed skin-colour threshold; not validated across skin tones. Background rejection requires visible background and may reject real pulse estimates coinciding with periodic lighting. Spatial scatter is a robust chromaticity dispersion proxy, not a calibrated optical-scattering measurement. Facial motion, lighting flicker, camera exposure and shared artefacts can still yield wrong estimates. No BP, SpO₂, respiratory rate or arrhythmia interpretation.</p><p class="muted">Offline after the first successful cached visit on HTTPS. Camera permissions and browser support vary. Stop automatically when the page is hidden. <a href="../">Responder-1</a> · <a href="../field/">Field Lab</a></p></details></main>
+*{box-sizing:border-box}body{margin:0;background:#0c151e;color:#e5f2f4;font:16px system-ui,-apple-system,sans-serif}main{max-width:620px;margin:auto;padding:20px 16px max(32px,env(safe-area-inset-bottom))}header{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:2px;color:#9ce0e4}h1{font-size:30px;letter-spacing:-1px;margin:16px 0 4px}h2{font-size:15px;margin:0 0 12px}p{line-height:1.5;margin:8px 0}.muted,small{color:#a2b9c5;font-size:13px}.card{background:#13232e;border:1px solid #294551;border-radius:18px;margin:12px 0;padding:16px}.warn{border-left:3px solid #e0bc7c;color:#f4d8ac;background:#22272a;padding:10px;font-size:13px}.camera{position:relative;background:#050b10;overflow:hidden;border-radius:14px;aspect-ratio:4/3}.camera video,.camera canvas{position:absolute;width:100%;height:100%;inset:0;object-fit:contain;pointer-events:none}.camera video.front{transform:scaleX(-1)}.camera canvas{background:transparent}.camera .status{position:absolute;bottom:10px;left:10px;right:10px;padding:8px 10px;border-radius:9px;background:#071219d9;color:#c8f1ef;font-size:13px;pointer-events:none}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}button{min-height:48px;padding:12px;border-radius:11px;border:1px solid #41616e;color:#e5f2f4;background:#1d3541;font:inherit;font-weight:600;cursor:pointer}button.primary{background:#97e2df;color:#0b252c;border-color:#97e2df}button:disabled{opacity:.35;cursor:default}button:focus-visible,a:focus-visible{outline:3px solid #97e2df}a{color:#9ce0e4}.metric{font-size:60px;line-height:1;font-weight:650;letter-spacing:-3px;font-variant-numeric:tabular-nums}.metric span{font-size:18px;letter-spacing:0;color:#a2b9c5}.tag{display:inline-block;color:#9ce0e4;font-size:12px;letter-spacing:1px;text-transform:uppercase}progress{width:100%;height:7px;accent-color:#97e2df}canvas#plot{width:100%;height:92px;background:#0a1820;border-radius:10px;margin:14px 0 4px}dl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0;font-size:13px}dt{color:#a2b9c5}dd{margin:0;text-align:right}summary{cursor:pointer;color:#a2dbe1}label{display:block;font-size:14px;line-height:1.5;margin:12px 0}input[type=checkbox]{accent-color:#97e2df;width:18px;height:18px;vertical-align:middle}#state{min-height:48px}#demo{margin-top:8px;width:100%}[hidden]{display:none!important}
+</style></head><body><main><header><b>FIRST RESPONDER LABS</b><span>RESEARCH · 2.3</span></header><h1>Pulse Lab</h1><p class="muted">Camera-based pulse estimation · on-device only</p><p class="warn">Experimental, not clinically validated. Healthy consenting adult self-tests only. Never use for triage, diagnosis, treatment, or to decide whether to seek care. Use a validated device for medical measurements.</p>
+<section class="card"><h2>01 · Automatic face acquisition</h2><div class="camera"><video id="video" class="front" muted playsinline autoplay aria-hidden="true"></video><canvas id="preview" width="480" height="360" aria-label="Fixed camera view with tracked measurement boxes"></canvas><div class="status" id="face-status" role="status">Camera off</div></div><p class="muted">Point the camera at one consenting adult. The full camera view stays fixed. Three boxes follow the face automatically; only accepted pixels inside them contribute to the pulse. Shaded areas are excluded from facial sampling.</p><label><input id="consent" type="checkbox"> I consent to a local experimental self-test.</label><div class="row"><button class="primary" id="start" disabled>Start camera</button><button id="stop" disabled>Stop</button></div><div class="row" style="margin-top:8px"><button id="flip">Camera: front</button><button id="view">Mask: on</button></div><button id="demo">Run synthetic demo</button><p id="camera-status" class="muted" role="status">Camera off. No video is recorded or uploaded.</p></section>
+<section class="card"><div class="tag" id="mode">Standby</div><div class="metric"><b id="bpm">—</b> <span>BPM</span></div><p id="state" role="status" aria-live="polite">Start the camera or try a synthetic signal.</p><progress id="progress" max="20" value="0" aria-label="Collection progress"></progress><canvas id="plot" width="600" height="120" aria-label="Relative pulse waveform"></canvas><small>Relative, normalized signal (not ECG or calibrated PPG amplitude).</small><dl><dt>Region agreement</dt><dd id="regions">—</dd><dt>Spectral concentration</dt><dd id="quality">—</dd><dt>Frame rate</dt><dd id="fps">—</dd><dt>Face tracking</dt><dd id="tracking">—</dd><dt>Background patches</dt><dd id="patches">—</dd><dt>Mask</dt><dd id="maskstate">—</dd><dt>Accepted pixels</dt><dd id="coverage">—</dd><dt>Spatial scatter</dt><dd id="scatter">—</dd><dt>Background reference</dt><dd id="background">—</dd><dt>Window</dt><dd>20 seconds</dd></dl><div class="row"><button id="save" disabled>Save reading</button><button id="export" disabled>Export JSON (0)</button></div><small>Only explicitly saved experimental estimates, timestamps and quality metadata are exported; no raw video, names or patient details. Reload clears the record.</small></section>
+<details class="card"><summary>Method and limitations</summary><p class="muted">Local full-frame frontal-face cascade with close-range fallback and smoothed bounding-box tracking; fixed native video preview with overlay only; no zoom, pan or focus commands; fixed background control patches held throughout a sampling window; relative forehead and cheek regions (not landmark detection); adaptive chromaticity and luminance outlier filtering, robust tile sampling, clipping and glare rejection; background spectral interference veto using separated stationary patches; timestamp-based resampling at 20 Hz; overlapping 1.6-second POS windows and tapered spectral search from 40–190 BPM. At least two regions must agree. Two consecutive estimates must agree before display. Quality is a heuristic, not a validated confidence probability. The detector can fail for occlusions, pose, poor illumination or diverse appearances. Pixel filtering is adaptive rather than a fixed skin-colour threshold; not validated across skin tones. A background-checked estimate requires visible, stable reference patches throughout the window. Matching periodic background interference can reject a genuine pulse. Background control is not proof that a signal is physiological. Spatial scatter is a robust chromaticity dispersion proxy, not a calibrated optical-scattering measurement. Facial motion, lighting flicker, camera exposure and shared artefacts can still yield wrong estimates. No BP, SpO₂, respiratory rate or arrhythmia interpretation.</p><p class="muted">Offline after the first successful cached visit on HTTPS. Camera permissions and browser support vary. Stop automatically when the page is hidden. <a href="../">Responder-1</a> · <a href="../field/">Field Lab</a></p></details></main>
 <script src="./vendor/objectdetect.js"></script><script src="./vendor/frontalface.js"></script><script>
 'use strict';
 function estimate(samples){
@@ -21,7 +21,7 @@ function estimate(samples){
   const a=samples[j],b=samples[j+1];if(!b||b.t-a.t>.25||t<a.t-1e-6||t>b.t+1e-6)return fail("Frame timing unstable");
   const f=(t-a.t)/(b.t-a.t||1);motion+=Math.max(a.motion,b.motion);lighting+=Math.max(a.light,b.light);clipped+=Math.max(a.clip,b.clip);
   for(let r=0;r<regions;r++)data[r].push(a.rgb[r].map((v,c)=>v+(b.rgb[r][c]-v)*f));
-  bg.push(a.bg&&b.bg?a.bg.map((v,c)=>v+(b.bg[c]-v)*f):null);
+  bg.push(a.bg&&b.bg&&a.bg.length===b.bg.length?a.bg.map((v,p)=>v.map((x,c)=>x+(b.bg[p][c]-x)*f)):null);
  }
  if(motion/N>.035)return fail("Too much image motion");
  if(lighting/N>.025)return fail("Lighting is changing");
@@ -57,11 +57,12 @@ function estimate(samples){
  let best=pairs[0];if(results.length===3&&results.every(r=>Math.abs(r.bpm-mean(best.map(v=>v.bpm)))<=5))best=results;
  const bpm=Math.round(mean(best.map(v=>v.bpm)));
  // Reject a plausible pulse when a spatially separate reference contains a strong periodic artefact.
- const bgAvailable=bg.every(v=>v!==null);
- if(bgAvailable){
-  const m=[0,1,2].map(c=>mean(bg.map(v=>v[c])));
+ const bgAvailable=bg.every(v=>v!==null&&v.length>=2&&v.length===bg[0].length);
+ if(!bgAvailable&&samples.some(v=>v.bg!==undefined))return fail('Background reference incomplete');
+ if(bgAvailable)for(let patch=0;patch<bg[0].length;patch++){
+  const series=bg.map(v=>v[patch]);const m=[0,1,2].map(c=>mean(series.map(v=>v[c])));
   if(m.every(v=>v>8)){
-   const signals=[bg.map(v=>(v[0]/m[0]+v[1]/m[1]+v[2]/m[2])/3-1),bg.map(v=>v[1]/m[1]-v[2]/m[2]),bg.map(v=>v[1]/m[1]+v[2]/m[2]-2*v[0]/m[0])];
+   const signals=[series.map(v=>(v[0]/m[0]+v[1]/m[1]+v[2]/m[2])/3-1),series.map(v=>v[1]/m[1]-v[2]/m[2]),series.map(v=>v[1]/m[1]+v[2]/m[2]-2*v[0]/m[0])];
    for(const signal of signals){
     const avg=mean(signal),slope=signal.reduce((s,v,i)=>s+(i-(N-1)/2)*(v-avg),0)/(N*(N*N-1)/12);
     const x=signal.map((v,i)=>v-avg-slope*(i-(N-1)/2));
@@ -80,16 +81,8 @@ function simulate(bpm,mode="clean"){
 }
 const $=id=>document.getElementById(id),video=$('video'),plot=$('plot'),ctx=plot.getContext('2d'),capture=document.createElement('canvas');capture.width=480;capture.height=360;const cc=capture.getContext('2d',{willReadFrequently:true});
 const W=480,H=360,DW=192,DH=144;const preview=$('preview'),pc=preview.getContext('2d'),searchCanvas=document.createElement('canvas');searchCanvas.width=DW;searchCanvas.height=DH;const sc=searchCanvas.getContext('2d',{willReadFrequently:true});
-let detector=null,face=null,lastDetect=-Infinity,lastSeen=-Infinity,confirmedFaces=0,misses=0,rawFace=null,viewCrop=null,bounds=[0,0,W,H],autoView=true,facing='user',ambiguous=false,trackingMotion=0;
+let detector=null,face=null,lastDetect=-Infinity,lastSeen=-Infinity,confirmedFaces=0,misses=0,rawFace=null,bounds=[0,0,W,H],maskOn=true,facing='user',ambiguous=false,trackingMotion=0,bgPatches=null,lastPaint=0,lockAnchor=null,regionBoxes=null,maskModels=null;
 const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
-function targetCrop(b,extent=[0,0,W,H]){
- if(!b)return [0,0,W,H];const [x,y,w,h]=b,[dx,dy,dw,dh]=extent;
- // Preserve the face plus breathing room. Do not enlarge the signal sampling image.
- const ch=clamp(Math.max(h*1.42,w*1.42*H/W,H/3.8),H/3.8,H),cw=ch*W/H;
- const cx=x+w/2,cy=y+h*.50;
- return [cw<=dw?clamp(cx-cw/2,dx,dx+dw-cw):clamp(cx-cw/2,0,W-cw),ch<=dh?clamp(cy-ch/2,dy,dy+dh-ch):clamp(cy-ch/2,0,H-ch),cw,ch];
-}
-function nextCrop(old,target,alpha=.24){return old?old.map((v,i)=>v+(target[i]-v)*alpha):target.slice()}
 function dedupe(boxes){const out=[];for(const b of boxes.slice().sort((a,b)=>b[2]*b[3]-a[2]*a[3])){if(!out.some(a=>iou(a,b)>.32))out.push(b)}return out}
 function locateFaces(pad=1,step=2){
  const pw=DW*pad,ph=DH*pad,px=(DW-pw)/2,py=(DH-ph)/2;
@@ -97,26 +90,24 @@ function locateFaces(pad=1,step=2){
  return dedupe(detector.detect(searchCanvas,2,step).map(r=>[(r[0]-px)*W/pw,(r[1]-py)*H/ph,r[2]*W/pw,r[3]*H/ph]).filter(b=>{const [x,y,w,h]=b,[dx,dy,dw,dh]=bounds;return w>=43&&h>=43&&x>=dx-5&&y>=dy-5&&x+w<=dx+dw+5&&y+h<=dy+dh+5}));
 }
 function status(s){if($('face-status').textContent!==s)$('face-status').textContent=s}
-function blankPreview(){pc.fillStyle='#050b10';pc.fillRect(0,0,W,H);viewCrop=null;$('zoom').textContent='—'}
-function previewFrame(b,rs=[],accepted=false){
- const target=autoView&&b?targetCrop(b,bounds):[0,0,W,H];viewCrop=nextCrop(viewCrop,target);
- const [x,y,w,h]=viewCrop;pc.fillStyle='#050b10';pc.fillRect(0,0,W,H);pc.drawImage(capture,x,y,w,h,0,0,W,H);
- $('zoom').textContent=(W/w).toFixed(1)+'× digital';
- if(!b)return;
- const sx=W/w,sy=H/h;for(const [i,r] of [b,...rs].entries()){const [rx,ry,rw,rh]=r;pc.strokeStyle=i&&accepted?'#97e2df':'#e0bc7c';pc.lineWidth=i?1.7:1.2;pc.setLineDash(i?[]:[6,5]);pc.strokeRect((rx-x)*sx,(ry-y)*sy,rw*sx,rh*sy);if(i&&accepted){pc.fillStyle='#97e2df18';pc.fillRect((rx-x)*sx,(ry-y)*sy,rw*sx,rh*sy)}}pc.setLineDash([]);
-}
-async function configureFocus(track,id){
- let label='Device default';
- try{const c=track.getCapabilities?.()||{};if(Array.isArray(c.focusMode)&&c.focusMode.includes('continuous')){await track.applyConstraints({advanced:[{focusMode:'continuous'}]});label=track.getSettings?.().focusMode==='continuous'?'Continuous':'Device default (requested)';}}catch(e){label='Device default'}
- if(id===token)$('lens').textContent=label;
+function blankPreview(){pc.clearRect(0,0,W,H);$('patches').textContent='—';$('maskstate').textContent='—';lastPaint=0}
+function previewFrame(b,rs=[],accepted=false,force=false){
+ const now=performance.now();if(!force&&now-lastPaint<85)return;lastPaint=now;
+ pc.clearRect(0,0,W,H);if(!b)return;
+ if(maskOn&&rs.length){pc.fillStyle='rgba(0,0,0,.30)';pc.fillRect(...bounds);for(const r of rs)pc.clearRect(...r);}
+ pc.strokeStyle='#a3b7c0';pc.lineWidth=1;pc.setLineDash([5,5]);pc.strokeRect(...b);pc.setLineDash([]);
+ for(const r of rs){pc.strokeStyle=accepted?'#97e2df':'#e0bc7c';pc.lineWidth=1.8;pc.strokeRect(...r)}
+ if(bgPatches){pc.strokeStyle='#83a8ff';pc.lineWidth=1;pc.setLineDash([3,3]);for(const r of bgPatches)pc.strokeRect(...r);pc.setLineDash([])}
+ $('maskstate').textContent=maskOn?'Visible':'Hidden (sampling unchanged)';
 }
 const median=a=>{const s=a.slice().sort((x,y)=>x-y),i=s.length>>1;return s.length?(s[i]+s[(s.length-1)>>1])/2:0};
 const mad=(a,m)=>median(a.map(v=>Math.abs(v-m)));
-function regionsFor(b){const [x,y,w,h]=b;return [[.26,.14,.48,.18],[.12,.52,.25,.22],[.63,.52,.25,.22]].map(([a,c,d,e])=>[x+a*w,y+c*h,w*d,h*e].map(Math.round))}
-function measureRegion(image,box){
+function regionsFor(b){const [x,y,w,h]=b;return [[.29,.17,.42,.15],[.17,.54,.20,.17],[.63,.54,.20,.17]].map(([a,c,d,e])=>[x+a*w,y+c*h,w*d,h*e].map(Math.round))}
+function measureRegion(image,box,model=null){
  const [x,y,w,h]=box,items=[],all=[];let n=0,clipped=0;
  if(x<1||y<1||x+w>=W||y+h>=H||w<8||h<8)return null;
- const stride=Math.max(1,Math.floor(Math.min(w,h)/14));for(let j=y;j<y+h;j+=stride)for(let i=x;i<x+w;i+=stride){
+ const stride=Math.max(1,Math.floor(Math.min(w,h)/12));for(let j=y;j<y+h;j+=stride)for(let i=x;i<x+w;i+=stride){
+  if(((i+.5-x-w/2)/(w/2))**2+((j+.5-y-h/2)/(h/2))**2>1)continue;
   const k=(j*W+i)*4,r=image[k],g=image[k+1],b=image[k+2],sum=r+g+b,l=sum/3;n++;
   if(l<10||Math.max(r,g,b)>=248){clipped++;continue}
   const u=r/sum,v=g/sum,sat=(Math.max(r,g,b)-Math.min(r,g,b))/Math.max(r,g,b,1);
@@ -126,33 +117,43 @@ function measureRegion(image,box){
  if(items.length<.55*n)return null;
  const ml=median(items.map(p=>p.l)),mu=median(items.map(p=>p.u)),mv=median(items.map(p=>p.v)),ms=median(items.map(p=>p.sat));
  const dl=mad(items.map(p=>p.l),ml),du=mad(items.map(p=>p.u),mu),dv=mad(items.map(p=>p.v),mv);
- const scatter=Math.hypot(du,dv);
+ const scatter=Math.hypot(du,dv);const reference=model||{u:mu,v:mv};
  // Reject chromatic/luminance outliers and unusually bright desaturated specular pixels.
- const kept=items.filter(p=>Math.abs(p.u-mu)<=Math.min(.075,Math.max(.012,3.5*du))&&Math.abs(p.v-mv)<=Math.min(.065,Math.max(.012,3.5*dv))&&Math.abs(p.l-ml)<=Math.max(15,3.5*dl)&&!(p.l>ml+Math.max(18,2.5*dl)&&p.sat<ms*.55));
- if(kept.length<.55*n||scatter>.045||clipped/n>.25)return null;
+ const kept=items.filter(p=>Math.abs(p.u-mu)<=Math.min(.040,Math.max(.010,3*du))&&Math.abs(p.v-mv)<=Math.min(.035,Math.max(.010,3*dv))&&Math.abs(p.u-reference.u)<.035&&Math.abs(p.v-reference.v)<.030&&Math.abs(p.l-ml)<=Math.max(15,3.5*dl)&&!(p.l>ml+Math.max(18,2.5*dl)&&p.sat<ms*.55));
+ if(kept.length<.60*n||scatter>.035||clipped/n>.20)return null;
  const groups=Array.from({length:9},()=>[]);for(const p of kept)groups[p.tile].push(p);
  const sums=groups.map(g=>g.length>=3?['r','g','b'].map(c=>g.reduce((s,p)=>s+p[c],0)/g.length):null);
  const valid=sums.filter(Boolean);if(valid.length<7)return null;
  // Equal tile weighting prevents large regions or isolated highlights dominating.
  const rgb=[0,1,2].map(c=>valid.reduce((s,v)=>s+v[c],0)/valid.length);
  const lum=sums.map(v=>v?v.reduce((s,a)=>s+a,0)/3:null);
- return {rgb,lum,coverage:kept.length/n,scatter,clip:clipped/n};
+ return {rgb,lum,coverage:kept.length/n,scatter,clip:clipped/n,model:{u:mu,v:mv}};
 }
-function backgroundRef(image,b,bounds){
- const [x,y,w,h]=b,[dx,dy,dw,dh]=bounds,margin=.18*w,s=[0,0,0];let n=0;
- for(let j=Math.ceil(dy)+3;j<dy+dh-3;j+=5)for(let i=Math.ceil(dx)+3;i<dx+dw-3;i+=5){
-  if(i>x-margin&&i<x+w+margin&&j>y-margin&&j<y+h+margin)continue;
-  // Avoid body beneath the face, and ignore letterbox or saturated pixels.
-  if(j>y+h&&i>x-w*.5&&i<x+w*1.5)continue;
-  const k=(j*W+i)*4,r=image[k],g=image[k+1],bl=image[k+2];
-  if((r+g+bl)/3<12||Math.max(r,g,bl)>247)continue;
-  s[0]+=r;s[1]+=g;s[2]+=bl;n++;
+function intersects(a,b){return a[0]<b[0]+b[2]&&a[0]+a[2]>b[0]&&a[1]<b[1]+b[3]&&a[1]+a[3]>b[1]}
+function exclusion(b){const [x,y,w,h]=b;return [x-w*.35,y-h*.32,w*1.70,h*2.4]}
+function patchRGB(image,r){
+ const [x,y,w,h]=r,vals=[];let total=0;
+ for(let j=y;j<y+h;j+=3)for(let i=x;i<x+w;i+=3){const k=(j*W+i)*4,p=[image[k],image[k+1],image[k+2]];total++;if(p.every(v=>v>10&&v<245))vals.push(p)}
+ if(vals.length<.85*total||vals.length<25)return null;
+ const l=vals.map(p=>(p[0]+p[1]+p[2])/3),m=median(l);if(mad(l,m)>18)return null;
+ const rgb=[0,1,2].map(c=>vals.reduce((s,p)=>s+p[c],0)/vals.length);return {rgb,score:mad(l,m)};
+}
+function selectPatches(image,b,extent){
+ const [dx,dy,dw,dh]=extent,ex=exclusion(b),size=Math.max(18,Math.min(34,Math.floor(Math.min(dw,dh)*.10))),candidates=[];
+ for(let y=Math.ceil(dy)+4;y+size<dy+dh-4;y+=size+8)for(let x=Math.ceil(dx)+4;x+size<dx+dw-4;x+=size+8){
+  const r=[x,y,size,size];if(intersects(r,ex))continue;const p=patchRGB(image,r);if(p)candidates.push({r,score:p.score});
  }
- return n>=180?s.map(v=>v/n):null;
+ candidates.sort((a,b)=>a.score-b.score);const chosen=[];
+ for(const p of candidates){if(chosen.every(q=>Math.hypot(q[0]-p.r[0],q[1]-p.r[1])>=size*2))chosen.push(p.r);if(chosen.length===4)break}
+ return chosen.length>=2?chosen:null;
+}
+function backgroundRef(image,b,patches){
+ if(!patches||patches.length<2)return null;const ex=exclusion(b);if(patches.some(r=>intersects(r,ex)))return null;
+ const vals=patches.map(r=>patchRGB(image,r));if(vals.some(v=>!v))return null;return vals.map(v=>v.rgb);
 }
 function iou(a,b){const w=Math.max(0,Math.min(a[0]+a[2],b[0]+b[2])-Math.max(a[0],b[0])),h=Math.max(0,Math.min(a[1]+a[3],b[1]+b[3])-Math.max(a[1],b[1]));return w*h/Math.max(1,a[2]*a[3]+b[2]*b[3]-w*h)}
-function resetWindow(message){buffer=[];previous=null;$('progress').value=0;$('fps').textContent='—';clearReading(message)}
-function resetFace(){face=null;rawFace=null;confirmedFaces=0;misses=0;ambiguous=false;trackingMotion=0;lastSeen=-Infinity;lastDetect=-Infinity;viewCrop=null;blankPreview();status('Camera off');$('lens').textContent='—';$('tracking').textContent='—';$('coverage').textContent='—';$('scatter').textContent='—';$('background').textContent='—'}
+function resetWindow(message){buffer=[];previous=null;bgPatches=null;lockAnchor=null;regionBoxes=null;maskModels=null;$('progress').value=0;$('fps').textContent='—';clearReading(message)}
+function resetFace(){face=null;rawFace=null;confirmedFaces=0;misses=0;ambiguous=false;trackingMotion=0;lastSeen=-Infinity;lastDetect=-Infinity;blankPreview();status('Camera off');$('tracking').textContent='—';$('coverage').textContent='—';$('scatter').textContent='—';$('background').textContent='—'}
 let stream=null,active=false,token=0,raf=0,buffer=[],previous=null,lastFrame=-1,lastVideo=-1,lastEstimate=0,pending=null,current=null,records=[],mode='idle',lastValid=0;
 function draw(wave=[]){ctx.clearRect(0,0,600,120);ctx.strokeStyle='#294551';ctx.beginPath();ctx.moveTo(0,60);ctx.lineTo(600,60);ctx.stroke();if(wave.length<2)return;ctx.strokeStyle='#97e2df';ctx.lineWidth=2;ctx.beginPath();wave.forEach((v,i)=>{let x=i*600/(wave.length-1),y=60-Math.max(-3,Math.min(3,v))*17;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()}
 function clearReading(reason){current=null;pending=null;$('bpm').textContent='—';$('regions').textContent='—';$('quality').textContent='—';$('state').textContent=reason;$('save').disabled=true;draw()}
@@ -167,10 +168,10 @@ function captureFrame(now){
  const dw=aspect>=4/3?W:H*aspect,dh=aspect>=4/3?W/aspect:H,dx=(W-dw)/2,dy=(H-dh)/2;bounds=[dx,dy,dw,dh];
  cc.fillStyle='#000';cc.fillRect(0,0,W,H);cc.save();if(facing==='user'){cc.translate(W,0);cc.scale(-1,1)}cc.drawImage(video,dx,dy,dw,dh);cc.restore();
  if(!detector){resetWindow('Local face detector unavailable. Reload online.');return}
- if(now-lastDetect>=330){
+ if(now-lastDetect>=450){
   lastDetect=now;let candidates=[];
   try{
-   candidates=locateFaces(1,misses%2?1:2);
+   candidates=locateFaces(1,2);
    if(!candidates.length)candidates=locateFaces(.70,2);
   }catch(e){resetFace();resetWindow('Face detector error: '+e.message);return}
   if(candidates.length>1){
@@ -185,27 +186,33 @@ function captureFrame(now){
     if(distance>.14||scaleChange>.16){resetWindow('Following face · stabilizing');confirmedFaces=1;}
     else confirmedFaces++;
     // Deadband reduces quantization jitter from the cascade.
-    face=face.map((v,i)=>Math.abs(b[i]-v)<Math.max(2,face[2]*.025)?v:v+.36*(b[i]-v));
+    face=face.map((v,i)=>Math.abs(b[i]-v)<Math.max(3,face[2]*.035)?v:v+.24*(b[i]-v));
     rawFace=b;
    }
    misses=0;lastSeen=now;
   }else{
-   misses++;confirmedFaces=0;resetWindow('Reacquiring face…');
-   if(misses>=2||now-lastSeen>650){face=null;rawFace=null;trackingMotion=0;}
+   misses++;if(misses>=2||now-lastSeen>1000){confirmedFaces=0;resetWindow('Reacquiring face…');face=null;rawFace=null;trackingMotion=0;}
   }
  }
  if(ambiguous){$('tracking').textContent='Multiple faces';$('coverage').textContent='—';$('scatter').textContent='—';$('background').textContent='—';previewFrame(null);status('One participant at a time');return}
- if(!face||misses||now-lastSeen>650||confirmedFaces<2){
+ if(!face||now-lastSeen>1000||confirmedFaces<2){
   $('tracking').textContent=face?'Acquiring':'Searching';$('coverage').textContent='—';$('scatter').textContent='—';$('background').textContent='—';previewFrame(face,face?regionsFor(face):[],false);status(face?'Face found · acquiring':'Searching full camera view…');return
  }
- $('tracking').textContent='Locked';const rs=regionsFor(face),image=cc.getImageData(0,0,W,H).data,ms=rs.map(b=>measureRegion(image,b));
+ $('tracking').textContent=misses?'Checking lock':'Locked';
+ const image=cc.getImageData(0,0,W,H).data;
+ // Freeze ROI geometry within each measurement window; re-anchor only after real movement.
+ if(lockAnchor){const d=Math.hypot(face[0]-lockAnchor[0],face[1]-lockAnchor[1])/lockAnchor[2],s=Math.abs(Math.log(face[2]/lockAnchor[2]));if(d>.045||s>.055){resetWindow('Face moved · collecting a new stable window');}}
+ if(!regionBoxes){lockAnchor=face.slice();regionBoxes=regionsFor(lockAnchor);}
+ const rs=regionBoxes,ms=rs.map((b,i)=>measureRegion(image,b,maskModels?.[i]));
  if(face[2]<72||face[3]<72){previewFrame(face,rs,false);$('coverage').textContent='Face too small';$('scatter').textContent='—';$('background').textContent='—';status('Face found · insufficient detail');resetWindow('Face found automatically. Move a little closer for a usable signal.');return}
  if(ms.some(m=>!m)){$('coverage').textContent='Insufficient';$('scatter').textContent='—';$('background').textContent='—';previewFrame(face,rs,false);status('Face locked · improving signal');resetWindow('Reduce glare or improve light; keep forehead and cheeks visible.');return}
- previewFrame(face,rs,true);status('Face locked · automatic framing');
+ if(!maskModels)maskModels=ms.map(m=>m.model);
  const mean=a=>a.reduce((s,v)=>s+v,0)/a.length;
  const coverage=mean(ms.map(m=>m.coverage)),scatter=mean(ms.map(m=>m.scatter));
  $('coverage').textContent=Math.round(coverage*100)+'%';$('scatter').textContent=(scatter*100).toFixed(2)+'%';
- const bg=backgroundRef(image,face,[dx,dy,dw,dh]);$('background').textContent=bg?'Available':'Unavailable';
+ if(!bgPatches)bgPatches=selectPatches(image,face,[dx,dy,dw,dh]);
+ const bg=backgroundRef(image,rawFace||face,bgPatches);$('patches').textContent=bgPatches?String(bgPatches.length):'0';$('background').textContent=bg?'Locked':'Insufficient';
+ previewFrame(face,rs,!!bg);if(!bg){status('Face locked · finding background');resetWindow('Need a visible, steady background beside the face.');return}status('Face locked · background controlled');
  const rgb=ms.map(m=>m.rgb),tiles=ms.flatMap(m=>m.lum),valid=tiles.filter(v=>v!==null),lum=mean(valid),norm=tiles.map(v=>v===null?null:v/Math.max(lum,1));
  let motion=0,light=0;if(previous){const d=norm.map((v,i)=>v!==null&&previous.norm[i]!==null?Math.abs(v-previous.norm[i]):null).filter(v=>v!==null);motion=d.length?mean(d):.1;light=Math.abs(lum-previous.lum)/Math.max(previous.lum,1);}
  previous={norm,lum};
@@ -217,9 +224,9 @@ function captureFrame(now){
  if(now-lastEstimate>=1000){lastEstimate=now;show(estimate(buffer),now);status(current?'Face locked · pulse signal':'Face locked · verifying signal')}
 }
 $('consent').onchange=()=>{if(!$('consent').checked&&mode==='camera')stop('Consent withdrawn. Camera stopped.');$('start').disabled=!$('consent').checked||active;};
-$('start').onclick=async()=>{if(!$('consent').checked)return;stop();let id=++token;mode='camera';$('mode').textContent='Camera · experimental';$('start').disabled=true;$('stop').disabled=false;$('demo').disabled=true;$('camera-status').textContent='Requesting camera permission…';try{if(!window.objectdetect?.frontalface)throw Error('Local face detector did not load. Reopen online.');if(!detector)detector=new objectdetect.detector(DW,DH,1.16,objectdetect.frontalface);if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera requires HTTPS and a supported browser.');const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:960},frameRate:{ideal:30}}});if(token!==id){s.getTracks().forEach(t=>t.stop());return}stream=s;video.srcObject=s;await video.play();if(token!==id)return;active=true;const track=stream.getVideoTracks()[0];const actual=track.getSettings?.().facingMode;if(actual==='user'||actual==='environment'){facing=actual;$('flip').textContent='Camera: '+(facing==='user'?'front':'rear')}configureFocus(track,id);status('Searching full camera view…');stream.getVideoTracks().forEach(t=>t.onended=()=>{if(token===id)stop('Camera disconnected.');});$('camera-status').textContent='Camera active · frames processed only in this tab.';raf=requestAnimationFrame(captureFrame)}catch(e){if(token===id)stop('Camera unavailable: '+e.message)}};
-$('flip').onclick=()=>{const restart=mode==='camera';facing=facing==='user'?'environment':'user';$('flip').textContent='Camera: '+(facing==='user'?'front':'rear');if(restart){stop();$('start').click()}};$('view').onclick=()=>{autoView=!autoView;$('view').textContent='View: '+(autoView?'auto focus':'full frame');};$('stop').onclick=()=>stop();$('demo').onclick=()=>{stop();mode='demo';$('mode').textContent='Synthetic demo';$('stop').disabled=false;$('progress').value=20;$('fps').textContent='25 (simulated)';const r=estimate(simulate(78));show(r,performance.now());show(r,performance.now());$('camera-status').textContent='Camera off · generated test data only.'};
-$('save').onclick=()=>{if(!current||mode==='idle')return;if(mode==='camera'&&performance.now()-lastValid>3500){clearReading('Estimate expired');return}const {wave,...reading}=current;records.push({...reading,tracking:mode==='camera'?'auto-framing-frontal-cascade':'synthetic',algorithm:'POS-lab-2.2',experimental:true,window_seconds:20});$('export').disabled=false;$('export').textContent='Export JSON ('+records.length+')';$('save').disabled=true};
-$('export').onclick=()=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify({version:'2.2',research_only:true,readings:records},null,2)],{type:'application/json'}));a.href=u;a.download='frl-pulse-lab-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
+$('start').onclick=async()=>{if(!$('consent').checked)return;stop();let id=++token;mode='camera';$('mode').textContent='Camera · experimental';$('start').disabled=true;$('stop').disabled=false;$('demo').disabled=true;$('camera-status').textContent='Requesting camera permission…';try{if(!window.objectdetect?.frontalface)throw Error('Local face detector did not load. Reopen online.');if(!detector)detector=new objectdetect.detector(DW,DH,1.16,objectdetect.frontalface);if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera requires HTTPS and a supported browser.');const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:640},height:{ideal:480},frameRate:{ideal:30}}});if(token!==id){s.getTracks().forEach(t=>t.stop());return}stream=s;video.srcObject=s;await video.play();if(token!==id)return;active=true;const track=stream.getVideoTracks()[0];const actual=track.getSettings?.().facingMode;if(actual==='user'||actual==='environment'){facing=actual;$('flip').textContent='Camera: '+(facing==='user'?'front':'rear')}video.classList.toggle('front',facing==='user');status('Searching full camera view…');stream.getVideoTracks().forEach(t=>t.onended=()=>{if(token===id)stop('Camera disconnected.');});$('camera-status').textContent='Camera active · frames processed only in this tab.';raf=requestAnimationFrame(captureFrame)}catch(e){if(token===id)stop('Camera unavailable: '+e.message)}};
+$('flip').onclick=()=>{const restart=mode==='camera';facing=facing==='user'?'environment':'user';$('flip').textContent='Camera: '+(facing==='user'?'front':'rear');if(restart){stop();$('start').click()}};$('view').onclick=()=>{maskOn=!maskOn;$('view').textContent='Mask: '+(maskOn?'on':'off');previewFrame(face,regionBoxes||[],!!bgPatches,true);};$('stop').onclick=()=>stop();$('demo').onclick=()=>{stop();mode='demo';$('mode').textContent='Synthetic demo';$('stop').disabled=false;$('progress').value=20;$('fps').textContent='25 (simulated)';const r=estimate(simulate(78));show(r,performance.now());show(r,performance.now());$('camera-status').textContent='Camera off · generated test data only.'};
+$('save').onclick=()=>{if(!current||mode==='idle')return;if(mode==='camera'&&performance.now()-lastValid>3500){clearReading('Estimate expired');return}const {wave,...reading}=current;records.push({...reading,tracking:mode==='camera'?'fixed-view-stable-rois':'synthetic',algorithm:'POS-lab-2.3',experimental:true,window_seconds:20});$('export').disabled=false;$('export').textContent='Export JSON ('+records.length+')';$('save').disabled=true};
+$('export').onclick=()=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify({version:'2.3',research_only:true,readings:records},null,2)],{type:'application/json'}));a.href=u;a.download='frl-pulse-lab-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='camera')stop('Camera stopped because the page was hidden.')});window.addEventListener('pagehide',()=>{if(mode==='camera')stop()});draw();blankPreview();if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(()=>{$('camera-status').textContent='Offline caching unavailable; use HTTPS online.'});
 </script></body></html>
