@@ -26,7 +26,10 @@ jobs:
         run: |
           mkdir -p _site
           cp index.html manifest.webmanifest sw.js icon-192.png icon-512.png .nojekyll _site/
-          cp -r assistant field rppg _site/
+          cp -r assistant field rppg conversation _site/
+          test -s _site/conversation/index.html
+          test -s _site/conversation/manifest.webmanifest
+          test -s _site/conversation/sw.js
           test -s _site/rppg/index.html
           test -s _site/rppg/sw.js
       - name: Build pinned local Face Landmarker assets
@@ -52,3 +55,13 @@ jobs:
       - name: Publish site
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Verify public conversation page
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 8 --retry-delay 3 --retry-all-errors "${PAGE_URL%/}/conversation/" -o /tmp/conversation-live.html
+          grep -F 'Responder-1 | Field conversation' /tmp/conversation-live.html
+          curl --fail --location --retry 5 --retry-all-errors "${PAGE_URL%/}/conversation/sw.js" -o /tmp/conversation-live-sw.js
+          grep -F 'responder-conversation-v02' /tmp/conversation-live-sw.js
