@@ -1,4 +1,4 @@
-# FRL Pulse Lab 3.3
+# FRL Pulse Lab 3.4
 Experimental camera-based pulse estimation for consenting adult self-testing only. No clinical validation. Never use for triage or care. Automatic frontal-face box detection, relative forehead/cheek ROIs (not facial landmarks), adaptive chromaticity/luminance MAD outlier masks, glare rejection, equal tile weighting, background periodic interference veto, 20-second timestamped resampling, overlapping POS projection, spectral and multi-region agreement gates, relative waveform and deliberate JSON export. No external runtime services or patient recording. Bundled MIT-licensed js-objectdetect, pinned upstream revision 55b5c16f5aa61c569d0d36e5ff43e0f190ec015f. See vendor/LICENSE.txt. Offline shell cached after first visit. Camera requires HTTPS or localhost. Synthetic tests are algorithm checks only, not browser, camera or clinical tests.
 
 Synthetic tests executed on the same estimator before commit:
@@ -144,3 +144,7 @@ The Pages build pins MediaPipe Tasks Vision 0.10.21 and the Face Landmarker floa
 
 ## 3.3 live BPM
 Initial 10-second POS window with two agreeing estimates approximately one second apart; then rolling 15-second windows updated every second. Goertzel spectral evaluation and linear-time variance reduce compute. Minimum accepted sample rate 14 Hz; gaps longer than 250 ms and significant motion or background changes invalidate measurement. No invented raw samples. Live BPM clears when invalid. Seventeen synthetic spectral/rejection tests passed. Pixel-stream simulation first BPM: {"t":11,"bpm":78}, latest: {"t":17.36,"bpm":78}. This is not clinical validation; compare against a reference during a stationary self-test and account for differing window delays.
+
+
+## 3.4 persistent BPM
+Last accepted BPM remains visible but dimmed when signal is rejected, camera interrupted, paused, stopped, or stale. Green marks an accepted current experimental estimate. Continuous rolling estimates remain unchanged; a fresh accepted estimate replaces the held number automatically. A new explicitly started session clears the previous reading. Six mocked display-state tests passed. No new physiological validation.
