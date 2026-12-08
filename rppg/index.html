@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#080e14"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="../icon-192.png"><title>FRL Pulse Lab 3.0</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#080e14"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="../icon-192.png"><title>FRL Pulse Lab 3.1</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;background:#080e14;color:#edf7f6;font:16px system-ui,-apple-system,sans-serif}main{max-width:560px;margin:auto;padding:16px 12px max(16px,env(safe-area-inset-bottom));display:grid;gap:12px}.reading{text-align:center;font-size:clamp(76px,18vw,120px);line-height:1.06;font-weight:600;letter-spacing:-.07em;font-variant-numeric:tabular-nums}.reading small{font-size:15px;letter-spacing:.08em;color:#8da5ac;font-weight:500}.camera{position:relative;aspect-ratio:4/3;background:#101a21;border-radius:16px;overflow:hidden}.camera video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.camera video.front{transform:scaleX(-1)}#point{position:absolute;pointer-events:none;width:12px;height:12px;transform:translate(-50%,-50%);border:2px solid #fff;border-radius:50%;background:#e7bc70;box-shadow:0 0 0 4px #101a2177;display:none}#point[data-valid=true]{background:#68f0bd}.waves{height:156px;display:block;width:100%;background:#0e1820;border-radius:14px}.controls{display:flex;justify-content:center;align-items:center;gap:20px}button{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;border:1px solid #33444e;background:#13222b;color:#d9eeed;cursor:pointer}button.primary{width:60px;height:60px;background:#9ce6d2;color:#10231e;border:0}button:disabled{opacity:.35}button:focus-visible{outline:3px solid #fff;outline-offset:3px}button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}button.primary[data-on=true]{background:#f0c8b7;color:#482d27}dialog{background:#16252d;color:#edf7f6;border:1px solid #46616b;border-radius:16px;max-width:min(92vw,480px);padding:20px}dialog::backdrop{background:#000a}dialog p{line-height:1.5}dialog button{width:auto;height:auto;padding:10px 15px;border-radius:9px;display:inline-block;margin:4px}pre{font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto;color:#b1c4ce}.sr{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
 </style></head><body><main>
@@ -11,11 +11,11 @@
 <button id="power" class="primary" aria-label="Start camera" title="Start camera" data-on="false"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 5.8a8 8 0 1 0 11.4 0"/></svg></button>
 <button id="info" aria-label="Information and camera diagnostics" title="Information and diagnostics"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg></button></div>
 <div id="status" class="sr" role="status" aria-live="polite"></div>
-<dialog id="details"><p><b>Pulse Lab 3.0</b></p><p>Experimental adult self-testing only. Not validated for clinical use. Do not use to decide whether to seek care. The three traces are raw camera-derived red, green and blue intensities from one small forehead region, independently scaled. They are not calibrated contact PPG. Green marker means usable sampling, not a validated pulse. No images are saved or uploaded. Capture pauses when hidden.</p><p id="reason"></p><pre id="log"></pre><button id="copy">Copy diagnostics</button><button id="close">Close</button></dialog>
+<dialog id="details"><p><b>Pulse Lab 3.1</b></p><p>Experimental adult self-testing only. Not validated for clinical use. Do not use to decide whether to seek care. The three traces are raw camera-derived red, green and blue intensities from one small forehead region, independently scaled. They are not calibrated contact PPG. The marker follows the forehead independently of pulse quality. Amber means tracking only or insufficient optical quality; green means usable sampling, not a validated pulse. No images are saved or uploaded. Capture pauses when hidden.</p><p id="reason"></p><pre id="log"></pre><button id="copy">Copy diagnostics</button><button id="close">Close</button></dialog>
 </main><script>
 'use strict';
 const $=id=>document.getElementById(id),video=$('video'),point=$('point'),canvas=$('waves'),ctx=canvas.getContext('2d');
-let worker=null,workerReady=false,stream=null,requested=false,opening=false,active=false,facing='user',epoch=0,seq=0,inFlight=null,frameHandle=null,frameKind='',lastSend=-Infinity,lastFrame=0,lastResult=0,lastDraw=0,lastBpm=0,retries=0,retryTimer=0,history=[],log=[],reason='Camera off',lastReason='';
+let worker=null,workerReady=false,stream=null,requested=false,opening=false,active=false,facing='user',epoch=0,seq=0,inFlight=null,frameHandle=null,frameKind='',lastSend=-Infinity,lastFrame=0,lastResult=0,lastDraw=0,lastBpm=0,retries=0,retryTimer=0,history=[],log=[],reason='Camera off',lastReason='',lastPlayAttempt=0,workerFailures=0,workerStarted=0,mutedSince=0,lastStallLog=0;
 function note(s){log.push(new Date().toISOString()+' '+s);if(log.length>35)log.shift();$('log').textContent=log.join('\n')}
 function setReason(s){reason=s;$('reason').textContent=s;if(lastReason!==s){lastReason=s;$('status').textContent=s}}
 function clearOutput(clearWave=true){$('bpm').textContent='—';point.style.display='none';lastBpm=0;if(clearWave){history=[];draw()}}
@@ -29,19 +29,20 @@ function draw(){
  }
 }
 function resetWorker(){if(worker&&workerReady)worker.postMessage({type:'reset'});inFlight=null;lastSend=-Infinity;lastResult=0;clearOutput()}
+function restartProcessing(s){note(s);if(!requested)return;clearOutput();if(workerFailures>=3){workerReady=false;if(worker){worker.terminate();worker=null}setReason('Processing unavailable; camera remains on. Stop and restart to retry.');return}workerFailures++;try{buildWorker()}catch(e){note(e.message);setReason('Processing unavailable; camera remains on.')}}
 function buildWorker(){
- if(worker)worker.terminate();workerReady=false;inFlight=null;
+ if(worker)worker.terminate();workerReady=false;inFlight=null;workerStarted=performance.now();
  if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)throw Error('Browser lacks local worker camera support. Use current Chrome.');
- const w=new Worker('./pulse-worker.js?v=3.0');worker=w;
+ const w=new Worker('./pulse-worker.js?v=3.1');worker=w;
  w.onmessage=e=>{if(worker!==w)return;const m=e.data;if(m.type==='ready'){workerReady=true;note('Local processing ready');return}
- if(m.type==='fatal'){note('Worker error: '+m.reason);stop('Local processing unavailable: '+m.reason);return}
+ if(m.type==='fatal'){restartProcessing('Worker error: '+m.reason);return}
  if(m.type!=='frame'||!inFlight||m.id!==inFlight.id)return;const job=inFlight;inFlight=null;if(!active||job.epoch!==epoch||document.hidden)return;
- lastResult=performance.now();setReason(m.reason||'Measuring');
+ lastResult=performance.now();if(lastResult-workerStarted>30000)workerFailures=0;setReason(m.reason||'Measuring');
  if(m.point){point.style.left=(m.point[0]/320*100)+'%';point.style.top=(m.point[1]/240*100)+'%';point.style.display='block';point.dataset.valid=String(m.valid)}else point.style.display='none';
  if(Number.isFinite(m.bpm)&&m.valid){$('bpm').textContent=m.bpm;lastBpm=lastResult}else{$('bpm').textContent='—';lastBpm=0}
  history.push({t:m.t,raw:m.raw||null});while(history.length&&history[0].t<m.t-8)history.shift();if(lastResult-lastDraw>85){lastDraw=lastResult;draw()}
  };
- w.onerror=e=>{if(worker===w){note('Worker failure: '+e.message);workerReady=false;stop('Local processing failed. Reload the page.')}};
+ w.onerror=e=>{if(worker===w)restartProcessing('Worker failure: '+e.message)};
 }
 function cancelFrames(){if(frameHandle!==null){if(frameKind==='video')video.cancelVideoFrameCallback?.(frameHandle);else cancelAnimationFrame(frameHandle)}frameHandle=null}
 function schedule(){if(!active||document.hidden||frameHandle!==null)return;if(video.requestVideoFrameCallback){frameKind='video';frameHandle=video.requestVideoFrameCallback(tick)}else{frameKind='raf';frameHandle=requestAnimationFrame(tick)}}
@@ -60,17 +61,17 @@ function stop(s='Camera off'){requested=false;opening=false;clearTimeout(retryTi
 function reconnect(s){if(!requested||document.hidden||opening||retryTimer)return;if(retries>=3){stop('Camera recovery failed: '+s);return}retries++;note('Reconnect '+retries+': '+s);release();setReason('Reconnecting');retryTimer=setTimeout(()=>{retryTimer=0;open()},700*retries)}
 async function open(){
  if(!requested||opening||document.hidden)return;opening=true;const e=++epoch;setReason('Connecting');
- try{if(!worker)buildWorker();const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:640},height:{ideal:480},frameRate:{ideal:30}}});
+ try{if(!worker){try{buildWorker()}catch(err){note(err.message);setReason('Processing unavailable; camera remains on.')}}const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:640},height:{ideal:480},frameRate:{ideal:30}}});
  if(e!==epoch||!requested||document.hidden){s.getTracks().forEach(t=>t.stop());return}
  stream=s;const t=s.getVideoTracks()[0];const settings=t.getSettings?.()||{};if(['user','environment'].includes(settings.facingMode))facing=settings.facingMode;video.classList.toggle('front',facing==='user');
- t.onended=()=>{if(requested&&stream===s){note('Track ended');reconnect('Track ended')}};t.onmute=()=>{if(stream===s){clearOutput();setReason('Camera muted');note('Track muted')}};t.onunmute=()=>{if(stream===s){lastFrame=performance.now();resetWorker();note('Track restored')}};
+ t.onended=()=>{if(requested&&stream===s){note('Track ended');reconnect('Track ended')}};t.onmute=()=>{if(stream===s){mutedSince=performance.now();clearOutput();setReason('Camera muted');note('Track muted by browser or device')}};t.onunmute=()=>{if(stream===s){mutedSince=0;lastFrame=performance.now();resetWorker();note('Track restored')}};
  video.srcObject=s;await video.play();if(e!==epoch||!requested||document.hidden)return;
  active=true;lastFrame=performance.now();previousMedia=-1;note('Connected '+(settings.width||'?')+'x'+(settings.height||'?'));setReason('Finding forehead');schedule();
- }catch(err){if(e===epoch&&requested){opening=false;note(err.name+': '+err.message);if(['NotAllowedError','NotFoundError','SecurityError','NotSupportedError','OverconstrainedError'].includes(err.name)||!worker)stop(err.message);else reconnect(err.name)}}finally{if(e===epoch)opening=false}
+ }catch(err){if(e===epoch&&requested){opening=false;note(err.name+': '+err.message);if(['NotAllowedError','NotFoundError','SecurityError','NotSupportedError','OverconstrainedError'].includes(err.name) )stop(err.message);else reconnect(err.name)}}finally{if(e===epoch)opening=false}
 }
-$('power').onclick=()=>{if(requested){stop();return}if(!confirm('Start local camera processing for an experimental adult self-test? This is not a medical measurement. No images are saved or uploaded.'))return;requested=true;retries=0;log=[];ui();open()};
+$('power').onclick=()=>{if(requested){stop();return}if(!confirm('Start local camera processing for an experimental adult self-test? This is not a medical measurement. No images are saved or uploaded.'))return;requested=true;retries=0;workerFailures=0;log=[];ui();open()};
 $('flip').onclick=()=>{facing=facing==='user'?'environment':'user';if(requested){opening=false;clearTimeout(retryTimer);retryTimer=0;release();retries=0;open()}};
-$('info').onclick=()=>{$('reason').textContent=reason;$('log').textContent=log.join('\n');$('details').showModal()};$('close').onclick=()=>$('details').close();$('copy').onclick=async()=>{try{await navigator.clipboard.writeText('Pulse Lab 3.0\n'+reason+'\n'+log.join('\n'))}catch(e){note('Clipboard unavailable')}};
+$('info').onclick=()=>{$('reason').textContent=reason;$('log').textContent=log.join('\n');$('details').showModal()};$('close').onclick=()=>$('details').close();$('copy').onclick=async()=>{try{await navigator.clipboard.writeText('Pulse Lab 3.1\n'+reason+'\n'+log.join('\n'))}catch(e){note('Clipboard unavailable')}};
 document.addEventListener('visibilitychange',()=>{
  if(!requested)return;if(document.hidden){active=false;cancelFrames();clearTimeout(retryTimer);retryTimer=0;epoch++;if(opening){opening=false;release()}else if(stream){stream.getVideoTracks().forEach(t=>t.enabled=false);video.pause()}resetWorker();setReason('Paused while hidden');note('Hidden: paused')}
  else{retries=0;const t=stream?.getVideoTracks()[0];if(t?.readyState==='live'){t.enabled=true;video.play().then(()=>{if(requested&&!document.hidden){active=true;lastFrame=performance.now();previousMedia=-1;schedule();note('Visible: resumed')}}).catch(()=>reconnect('Playback resume failed'))}else open()}
@@ -79,10 +80,12 @@ window.addEventListener('pagehide',()=>stop('Page closed'));
 setInterval(()=>{
  if(!requested||document.hidden||opening||retryTimer)return;const now=performance.now(),t=stream?.getVideoTracks()[0];
  if(!t||t.readyState==='ended'){reconnect('No live track');return}
- if(active&&now-lastFrame>6000){reconnect('Frame timeout');return}
- if(inFlight&&now-inFlight.at>5000){note('Processing timeout; restarting worker');try{buildWorker();clearOutput()}catch(e){stop(e.message)}}
- if(lastBpm&&now-lastBpm>3500)clearOutput(false);
- if(active&&now-lastFrame<1000&&retries&&now-lastResult<1000)retries=0;
+ if(t.muted){if(!mutedSince)mutedSince=now;if(now-mutedSince>5000&&now-lastStallLog>5000){lastStallLog=now;note('Live track still muted; preserving camera session')}clearOutput(false);return}mutedSince=0;
+ if(active&&now-lastFrame>2500){if(now-lastStallLog>5000){lastStallLog=now;note('Live camera frame delivery stalled; preserving stream');setReason('Video stalled; attempting playback recovery')}clearOutput(false);if(now-lastPlayAttempt>3000){lastPlayAttempt=now;video.play().then(()=>{cancelFrames();schedule()}).catch(e=>note('Playback recovery: '+e.message))}return}
+ if(inFlight&&now-inFlight.at>5000){restartProcessing('Processing timeout; restarting worker only')}
+ if(worker&&!workerReady&&now-workerStarted>12000)restartProcessing('Worker initialization timed out');
+ if(lastBpm&&now-lastBpm>3500){$('bpm').textContent='—';lastBpm=0}
+ if(active&&now-lastFrame<1000&&retries&&now-lastResult<1000&&now-workerStarted>30000)retries=0;
 },1000);
 draw();if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script></body></html>
