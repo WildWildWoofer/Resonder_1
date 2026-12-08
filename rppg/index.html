@@ -15,17 +15,17 @@ function estimate(samples){
  if(samples[0].t>start)return fail("Collecting 20 seconds");
  const data=Array.from({length:regions},()=>[]);let j=0;
  while(j+1<samples.length&&samples[j+1].t<start)j++;
- let motion=0,lighting=0,clipped=0;const bg=[];
+ let motion=0,lighting=0,clipped=0,bgMotion=0;const bg=[];
  for(let k=0;k<N;k++){
   const t=start+k/fs;while(j+1<samples.length-1&&samples[j+1].t<t)j++;
   const a=samples[j],b=samples[j+1];if(!b||b.t-a.t>.25||t<a.t-1e-6||t>b.t+1e-6)return fail("Frame timing unstable");
-  const f=(t-a.t)/(b.t-a.t||1);motion+=Math.max(a.motion,b.motion);lighting+=Math.max(a.light,b.light);clipped+=Math.max(a.clip,b.clip);
+  const f=(t-a.t)/(b.t-a.t||1);motion+=Math.max(a.motion,b.motion);lighting+=Math.max(a.light,b.light);clipped+=Math.max(a.clip,b.clip);bgMotion+=Math.max(a.bgChange||0,b.bgChange||0);
   for(let r=0;r<regions;r++)data[r].push(a.rgb[r].map((v,c)=>v+(b.rgb[r][c]-v)*f));
   bg.push(a.bg&&b.bg&&a.bg.length===b.bg.length?a.bg.map((v,p)=>v.map((x,c)=>x+(b.bg[p][c]-x)*f)):null);
  }
  if(motion/N>.035)return fail("Too much image motion");
  if(lighting/N>.025)return fail("Lighting is changing");
- if(clipped/N>.15)return fail("Image too dark or overexposed");
+ if(clipped/N>.15)return fail("Image too dark or overexposed");if(bgMotion/N>.018)return fail("Background is changing");
  const mean=x=>x.reduce((s,v)=>s+v,0)/x.length;
  const sd=x=>Math.sqrt(mean(x.map(v=>(v-mean(x))**2)));
  const results=[];
@@ -81,7 +81,7 @@ function simulate(bpm,mode="clean"){
 }
 const $=id=>document.getElementById(id),video=$('video'),plot=$('plot'),ctx=plot.getContext('2d'),capture=document.createElement('canvas');capture.width=480;capture.height=360;const cc=capture.getContext('2d',{willReadFrequently:true});
 const W=480,H=360,DW=192,DH=144;const preview=$('preview'),pc=preview.getContext('2d'),searchCanvas=document.createElement('canvas');searchCanvas.width=DW;searchCanvas.height=DH;const sc=searchCanvas.getContext('2d',{willReadFrequently:true});
-let detector=null,face=null,lastDetect=-Infinity,lastSeen=-Infinity,confirmedFaces=0,misses=0,rawFace=null,bounds=[0,0,W,H],maskOn=true,facing='user',ambiguous=false,trackingMotion=0,bgPatches=null,lastPaint=0,lockAnchor=null,regionBoxes=null,maskModels=null;
+let detector=null,face=null,lastDetect=-Infinity,lastSeen=-Infinity,confirmedFaces=0,misses=0,rawFace=null,bounds=[0,0,W,H],maskOn=true,facing='user',ambiguous=false,trackingMotion=0,bgPatches=null,lastPaint=0,lockAnchor=null,regionBoxes=null,maskModels=null,lastPatchAttempt=-Infinity;
 const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
 function dedupe(boxes){const out=[];for(const b of boxes.slice().sort((a,b)=>b[2]*b[3]-a[2]*a[3])){if(!out.some(a=>iou(a,b)>.32))out.push(b)}return out}
 function locateFaces(pad=1,step=2){
@@ -153,7 +153,7 @@ function backgroundRef(image,b,patches){
 }
 function iou(a,b){const w=Math.max(0,Math.min(a[0]+a[2],b[0]+b[2])-Math.max(a[0],b[0])),h=Math.max(0,Math.min(a[1]+a[3],b[1]+b[3])-Math.max(a[1],b[1]));return w*h/Math.max(1,a[2]*a[3]+b[2]*b[3]-w*h)}
 function resetWindow(message){buffer=[];previous=null;bgPatches=null;lockAnchor=null;regionBoxes=null;maskModels=null;$('progress').value=0;$('fps').textContent='—';clearReading(message)}
-function resetFace(){face=null;rawFace=null;confirmedFaces=0;misses=0;ambiguous=false;trackingMotion=0;lastSeen=-Infinity;lastDetect=-Infinity;blankPreview();status('Camera off');$('tracking').textContent='—';$('coverage').textContent='—';$('scatter').textContent='—';$('background').textContent='—'}
+function resetFace(){bgPatches=null;lockAnchor=null;regionBoxes=null;maskModels=null;lastPatchAttempt=-Infinity;face=null;rawFace=null;confirmedFaces=0;misses=0;ambiguous=false;trackingMotion=0;lastSeen=-Infinity;lastDetect=-Infinity;blankPreview();status('Camera off');$('tracking').textContent='—';$('coverage').textContent='—';$('scatter').textContent='—';$('background').textContent='—'}
 let stream=null,active=false,token=0,raf=0,buffer=[],previous=null,lastFrame=-1,lastVideo=-1,lastEstimate=0,pending=null,current=null,records=[],mode='idle',lastValid=0;
 function draw(wave=[]){ctx.clearRect(0,0,600,120);ctx.strokeStyle='#294551';ctx.beginPath();ctx.moveTo(0,60);ctx.lineTo(600,60);ctx.stroke();if(wave.length<2)return;ctx.strokeStyle='#97e2df';ctx.lineWidth=2;ctx.beginPath();wave.forEach((v,i)=>{let x=i*600/(wave.length-1),y=60-Math.max(-3,Math.min(3,v))*17;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()}
 function clearReading(reason){current=null;pending=null;$('bpm').textContent='—';$('regions').textContent='—';$('quality').textContent='—';$('state').textContent=reason;$('save').disabled=true;draw()}
@@ -210,14 +210,15 @@ function captureFrame(now){
  const mean=a=>a.reduce((s,v)=>s+v,0)/a.length;
  const coverage=mean(ms.map(m=>m.coverage)),scatter=mean(ms.map(m=>m.scatter));
  $('coverage').textContent=Math.round(coverage*100)+'%';$('scatter').textContent=(scatter*100).toFixed(2)+'%';
- if(!bgPatches)bgPatches=selectPatches(image,face,[dx,dy,dw,dh]);
+ if(!bgPatches&&now-lastPatchAttempt>=500){lastPatchAttempt=now;bgPatches=selectPatches(image,face,[dx,dy,dw,dh]);}
  const bg=backgroundRef(image,rawFace||face,bgPatches);$('patches').textContent=bgPatches?String(bgPatches.length):'0';$('background').textContent=bg?'Locked':'Insufficient';
  previewFrame(face,rs,!!bg);if(!bg){status('Face locked · finding background');resetWindow('Need a visible, steady background beside the face.');return}status('Face locked · background controlled');
  const rgb=ms.map(m=>m.rgb),tiles=ms.flatMap(m=>m.lum),valid=tiles.filter(v=>v!==null),lum=mean(valid),norm=tiles.map(v=>v===null?null:v/Math.max(lum,1));
- let motion=0,light=0;if(previous){const d=norm.map((v,i)=>v!==null&&previous.norm[i]!==null?Math.abs(v-previous.norm[i]):null).filter(v=>v!==null);motion=d.length?mean(d):.1;light=Math.abs(lum-previous.lum)/Math.max(previous.lum,1);}
- previous={norm,lum};
+ let motion=0,light=0,bgChange=0;if(previous){const d=norm.map((v,i)=>v!==null&&previous.norm[i]!==null?Math.abs(v-previous.norm[i]):null).filter(v=>v!==null);motion=d.length?mean(d):.1;light=Math.abs(lum-previous.lum)/Math.max(previous.lum,1);if(previous.bg&&previous.bg.length===bg.length)bgChange=Math.max(...bg.map((p,i)=>Math.max(...p.map((v,c)=>Math.abs(v-previous.bg[i][c])/Math.max(previous.bg[i][c],10)))));}
+ previous={norm,lum,bg};
+ if(bgChange>.09){status('Background changed · reacquiring');resetWindow('Background lighting or movement changed; collecting a new window.');return}
  if(motion>.12||light>.10||trackingMotion>.10){status('Following face · stabilizing');resetWindow('Motion or illumination changed; automatically collecting again.');return}
- buffer.push({t:now/1000,rgb,bg,motion,light,clip:mean(ms.map(m=>m.clip))});while(buffer.length&&buffer[0].t<now/1000-24)buffer.shift();
+ buffer.push({t:now/1000,rgb,bg,motion,light,bgChange,clip:mean(ms.map(m=>m.clip))});while(buffer.length&&buffer[0].t<now/1000-24)buffer.shift();
  const elapsed=buffer.at(-1).t-buffer[0].t,fps=elapsed>0?(buffer.length-1)/elapsed:0;$('progress').value=Math.min(20,elapsed);$('fps').textContent=elapsed>1?fps.toFixed(1)+' fps':'—';
  if(elapsed<20){status('Face locked · measuring');$('state').textContent='Collecting steady frames · '+Math.max(0,Math.ceil(20-elapsed))+' s';return}
  if(fps<15){resetWindow('Camera frame rate too low.');return}
