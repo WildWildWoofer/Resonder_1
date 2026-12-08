@@ -1,10 +1,11 @@
 'use strict';
 const W=320,H=240,DW=160,DH=120;
-function estimate(samples){
- const fs=20,N=400,win=32,regions=3,fail=reason=>({ok:false,reason});
+function estimate(samples,seconds=10){
+ const fs=20,N=Math.round(seconds*fs),win=32,regions=3,fail=reason=>({ok:false,reason});
  if(samples.length<2)return fail("Collecting frames");
  const end=samples.at(-1).t,start=end-(N-1)/fs;
- if(samples[0].t>start)return fail("Collecting 20 seconds");
+ if(samples[0].t>start)return fail("Collecting "+seconds+" seconds");
+ const actual=samples.filter(v=>v.t>=start);if(actual.length<seconds*14)return fail("Insufficient sample rate");
  const data=Array.from({length:regions},()=>[]);let j=0;
  while(j+1<samples.length&&samples[j+1].t<start)j++;
  let motion=0,lighting=0,clipped=0,bgMotion=0;const bg=[];
@@ -19,7 +20,9 @@ function estimate(samples){
  if(lighting/N>.025)return fail("Lighting is changing");
  if(clipped/N>.15)return fail("Image too dark or overexposed");if(bgMotion/N>.018)return fail("Background is changing");
  const mean=x=>x.reduce((s,v)=>s+v,0)/x.length;
- const sd=x=>Math.sqrt(mean(x.map(v=>(v-mean(x))**2)));
+ const sd=x=>{const m=mean(x);return Math.sqrt(mean(x.map(v=>(v-m)**2)))};
+ const band=seconds<12?10:7,rivalBand=seconds<12?15:10;
+ function spectrum(z){const out=[];for(let f=40;f<=190;f++){const w=2*Math.PI*f/60/fs,coef=2*Math.cos(w);let a=0,b=0;for(const v of z){const c=v+coef*a-b;b=a;a=c}out.push({bpm:f,p:Math.max(0,a*a+b*b-coef*a*b)})}return out}
  const results=[];
  for(const rgb of data){
   const y=new Float64Array(N),w=new Float64Array(N);
@@ -34,11 +37,10 @@ function estimate(samples){
   const x=Array.from(y,(v,i)=>v/Math.max(w[i],1e-8)); const xm=mean(x),amp=sd(x);
   if(amp<.000025||amp>.10)continue;
   const z=x.map((v,i)=>(v-xm)*(.5-.5*Math.cos(2*Math.PI*i/(N-1))));
-  const spec=[];
-  for(let bpm=40;bpm<=190;bpm++){const omega=2*Math.PI*bpm/60/fs;let re=0,im=0;for(let i=0;i<N;i++){re+=z[i]*Math.cos(omega*i);im+=z[i]*Math.sin(omega*i)}spec.push({bpm,p:re*re+im*im});}
+  const spec=spectrum(z);
   const peak=spec.reduce((a,b)=>b.p>a.p?b:a),total=spec.reduce((a,b)=>a+b.p,0);
-  const concentration=spec.filter(v=>Math.abs(v.bpm-peak.bpm)<=6).reduce((a,b)=>a+b.p,0)/Math.max(total,1e-12);
-  const rival=spec.filter(v=>Math.abs(v.bpm-peak.bpm)>9).reduce((a,b)=>Math.max(a,b.p),0);
+  const concentration=spec.filter(v=>Math.abs(v.bpm-peak.bpm)<=band).reduce((a,b)=>a+b.p,0)/Math.max(total,1e-12);
+  const rival=spec.filter(v=>Math.abs(v.bpm-peak.bpm)>rivalBand).reduce((a,b)=>Math.max(a,b.p),0);
   if(concentration<.43||peak.p/Math.max(rival,1e-12)<2.2||peak.bpm<=41||peak.bpm>=189)continue;
   results.push({bpm:peak.bpm,concentration,wave:x.map(v=>(v-xm)/amp)});
  }
@@ -60,13 +62,13 @@ function estimate(samples){
     const x=signal.map((v,i)=>v-avg-slope*(i-(N-1)/2));
     if(sd(x)<.00035)continue;
     const z=x.map((v,i)=>v*(.5-.5*Math.cos(2*Math.PI*i/(N-1))));
-    const powers=[];for(let f=40;f<=190;f++){const w=2*Math.PI*f/60/fs;let re=0,im=0;for(let i=0;i<N;i++){re+=z[i]*Math.cos(w*i);im+=z[i]*Math.sin(w*i)}powers.push({f,p:re*re+im*im});}
-    const p=powers.reduce((a,b)=>b.p>a.p?b:a),total=powers.reduce((s,v)=>s+v.p,0),local=powers.filter(v=>Math.abs(v.f-p.f)<=6).reduce((s,v)=>s+v.p,0)/Math.max(total,1e-12);
+    const powers=spectrum(z).map(v=>({f:v.bpm,p:v.p}));
+    const p=powers.reduce((a,b)=>b.p>a.p?b:a),total=powers.reduce((s,v)=>s+v.p,0),local=powers.filter(v=>Math.abs(v.f-p.f)<=band).reduce((s,v)=>s+v.p,0)/Math.max(total,1e-12);
     if(Math.abs(p.f-bpm)<=5&&local>.45)return fail("Background has matching periodic interference");
    }
   }
  }
- return {ok:true,bpm,regions:best.length,quality:Math.round(mean(best.map(v=>v.concentration))*100),background_checked:bgAvailable,wave:best[0].wave.slice(-160)};
+ return {ok:true,bpm,regions:best.length,quality:Math.round(mean(best.map(v=>v.concentration))*100),background_checked:bgAvailable,window_seconds:seconds,wave:best[0].wave.slice(-160)};
 }
 function simulate(bpm,mode="clean"){
  return Array.from({length:540},(_,i)=>{let t=i/25+.003*Math.sin(i*1.4), rgb=Array.from({length:3},(_,r)=>{let p=mode==="flat"?0:Math.sin(2*Math.PI*(mode==="disagree"?[65,112,157][r]:bpm)/60*t+.2*r);return [135*(1+.001*p),105*(1+.004*p),80*(1+.0007*p)].map((v,c)=>v+.02*Math.sin(i*2.13+r+c));});return {t,rgb,motion:mode==="motion"?.1:0,light:0,clip:0};});
@@ -117,19 +119,20 @@ function foreheadSample(image,r,model){
  const rgb=cells.map(c=>[0,1,2].map(k=>c.reduce((s,p)=>s+p.rgb[k],0)/c.length));
  return {rgb,raw:[0,1,2].map(k=>rgb.reduce((s,p)=>s+p[k],0)/3),model:ref,coverage:n/total,clip:clipped/total};
 }
-let cv,cc,buffer=[],previous=null,model=null,patches=null,lastPatch=-Infinity,lastT=-Infinity,lastEstimate=-Infinity,confirmed=null,bpm=null,diag='',lastPoint=null,lastGeometryT=-Infinity;
-function clearSignal(reason,retainPatches=false){buffer=[];previous=null;model=null;if(!retainPatches){patches=null;lastPatch=-Infinity}confirmed=null;bpm=null;diag=reason}
+let cv,cc,buffer=[],previous=null,model=null,patches=null,lastPatch=-Infinity,lastT=-Infinity,lastEstimate=-Infinity,confirmed=null,bpm=null,diag='',lastPoint=null,lastGeometryT=-Infinity,lastAccepted=-Infinity,readingQuality=0,readingWindow=0,lastBpmT=-Infinity;
+function clearSignal(reason,retainPatches=false){buffer=[];previous=null;model=null;if(!retainPatches){patches=null;lastPatch=-Infinity}confirmed=null;bpm=null;readingQuality=0;readingWindow=0;lastBpmT=-Infinity;lastAccepted=-Infinity;diag=reason}
 function reset(){clearSignal('Searching');lastT=-Infinity;lastEstimate=-Infinity;lastPoint=null;lastGeometryT=-Infinity}
-function result(t,point=null,raw=null,valid=false){return {type:'frame',t,point,raw,bpm:valid?bpm:null,valid,reason:diag}}
+function result(t,point=null,raw=null,valid=false){return {type:'frame',t,point,raw,bpm:valid&&t-lastBpmT<=2?bpm:null,valid,quality:readingQuality,window_seconds:readingWindow,reason:diag}}
+function skip(t,reason,p=null,raw=null){if(t-lastAccepted>.25)clearSignal(reason,true);else diag=reason;return result(t,p,raw,false)}
 function process(image,t,bounds,g){
  if(t-lastT>.25&&Number.isFinite(lastT))clearSignal('Sampling gap',true);lastT=t;
- if(!g||!g.point||t-g.t>.24||g.t>t+.04){clearSignal('Waiting for fresh landmarks',true);lastPoint=null;return result(t)}
+ if(!g||!g.point||t-g.t>.24||g.t>t+.04){lastPoint=null;return skip(t,'Waiting for fresh landmarks')}
  const p=g.point,fw=Math.round(g.width),fh=Math.round(g.height),roi=[Math.round(p[0]-fw/2),Math.round(p[1]-fh/2),fw,fh];
  let movement=0;if(lastPoint&&g.t!==lastGeometryT)movement=Math.hypot(p[0]-lastPoint[0],p[1]-lastPoint[1])/Math.max(g.box[2],1);
  lastPoint=p;lastGeometryT=g.t;
  if(movement>.025)clearSignal('Forehead moving',true);
  const m=foreheadSample(image,roi,model);
- if(!m){clearSignal('Forehead pixels rejected',true);return result(t,p)}
+ if(!m)return skip(t,'Forehead pixels rejected',p);
  if(!model)model=m.model;
  if(!patches&&t-lastPatch>=.8){lastPatch=t;patches=selectPatches(image,g.box,bounds)}
  const bg=backgroundRef(image,g.box,patches);
@@ -139,15 +142,16 @@ function process(image,t,bounds,g){
  if(previous){motion=norm.reduce((s,v,i)=>s+Math.abs(v-previous.norm[i]),0)/3;light=Math.abs(lum-previous.lum)/Math.max(previous.lum,1);bgChange=Math.max(...bg.map((p,i)=>Math.max(...p.map((v,c)=>Math.abs(v-previous.bg[i][c])/Math.max(previous.bg[i][c],10)))))}
  previous={norm,lum,bg};
  if(motion>.10||light>.10||bgChange>.09||movement>.025){clearSignal('Motion or background changed',bgChange<=.09);return result(t,p,m.raw)}
- buffer.push({t,rgb:m.rgb,bg,motion:Math.max(motion,movement),light,bgChange,clip:m.clip});while(buffer.length&&buffer[0].t<t-24)buffer.shift();
- const duration=t-buffer[0].t;diag='Collecting '+Math.min(20,Math.floor(duration))+'/20 s';
- if(duration>=20&&t-lastEstimate>=1.25){
-  lastEstimate=t;const r=estimate(buffer);
-  if(!r.ok){bpm=null;confirmed=null;diag=r.reason}
-  else if(confirmed!==null&&Math.abs(r.bpm-confirmed)<=5){bpm=r.bpm;confirmed=r.bpm;diag='Signal accepted'}
+ if(t-lastAccepted>.25&&Number.isFinite(lastAccepted)){buffer=[];confirmed=null;bpm=null;lastBpmT=-Infinity}lastAccepted=t;
+ buffer.push({t,rgb:m.rgb,bg,motion:Math.max(motion,movement),light,bgChange,clip:m.clip});while(buffer.length&&buffer[0].t<t-20)buffer.shift();
+ const duration=t-buffer[0].t;diag='Collecting '+Math.min(10,Math.floor(duration))+'/10 s';
+ if(duration>=10&&t-lastEstimate>=1){
+  lastEstimate=t;const r=estimate(buffer,duration>=15?15:10);
+  if(!r.ok){bpm=null;confirmed=null;lastBpmT=-Infinity;diag=r.reason}
+  else if(confirmed!==null&&Math.abs(r.bpm-confirmed)<=6){bpm=r.bpm;confirmed=r.bpm;lastBpmT=t;readingQuality=r.quality;readingWindow=r.window_seconds;diag='Live pulse estimate'}
   else{bpm=null;confirmed=r.bpm;diag='Verifying pulse'}
  }
- if(bpm!==null)diag='Signal accepted';
+ if(bpm!==null&&t-lastBpmT<=2)diag='Live pulse estimate';
  return result(t,p,m.raw,true)
 }
 if(typeof self!=='undefined'&&typeof importScripts==='function'){
