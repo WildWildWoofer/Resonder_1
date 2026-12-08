@@ -1,4 +1,4 @@
-# FRL Pulse Lab 2.1
+# FRL Pulse Lab 2.2
 Experimental camera-based pulse estimation for consenting adult self-testing only. No clinical validation. Never use for triage or care. Automatic frontal-face box detection, relative forehead/cheek ROIs (not facial landmarks), adaptive chromaticity/luminance MAD outlier masks, glare rejection, equal tile weighting, background periodic interference veto, 20-second timestamped resampling, overlapping POS projection, spectral and multi-region agreement gates, relative waveform and deliberate JSON export. No external runtime services or patient recording. Bundled MIT-licensed js-objectdetect, pinned upstream revision 55b5c16f5aa61c569d0d36e5ff43e0f190ec015f. See vendor/LICENSE.txt. Offline shell cached after first visit. Camera requires HTTPS or localhost. Synthetic tests are algorithm checks only, not browser, camera or clinical tests.
 
 Synthetic tests executed on the same estimator before commit:
@@ -114,3 +114,9 @@ Open /rppg/ under the repository's GitHub Pages site. On iPhone use Safari and A
 ]
 
 These are synthetic signal and pixel tests, not live camera validation. Tracking, lighting, skin tone and actual browser performance require human testing. Spatial scatter is a chromaticity dispersion proxy, not calibrated optical scattering. Background filtering is a conservative veto, not signal subtraction. Background can be unavailable.
+
+
+## 2.2 automatic framing
+The camera preview automatically pans and digitally crops around a detected face, with a full-frame toggle and front/rear camera selection. Acquisition always searches the uncropped image; sampling and background checks use that image independently of preview zoom. A second padded scan accommodates close faces. Duplicate detection boxes are suppressed; multiple distinct faces pause measurement. Loss of detection invalidates the current window and triggers reacquisition. Continuous hardware autofocus is requested only if the camera exposes that capability; actual focus is device dependent. No manual alignment guide. A detected face still needs sufficient source pixels and visible skin for measurement.
+
+Pre-commit JavaScript syntax check and 18 synthetic tests passed (eight framing/geometry checks, ten signal/interference checks). These do not validate real face detection, autofocus, camera performance or clinical accuracy. No physiological interpretation beyond experimental pulse estimation.
