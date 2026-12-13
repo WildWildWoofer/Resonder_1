@@ -121,7 +121,8 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --location --retry 8 --retry-delay 3 --retry-all-errors "${PAGE_URL%/}/scene/" -o /tmp/scene.html
-          grep -F 'Responder-1 | Scene Lab' /tmp/scene.html
+          grep -F 'Scene Lab v0.3 · Preview first' /tmp/scene.html
+          grep -F 'scene.js?v=3' /tmp/scene.html
           curl --fail --location --retry 5 --retry-all-errors "${PAGE_URL%/}/scene/scene.js" -o /tmp/scene.js
           node --check /tmp/scene.js
           curl --fail --location --retry 5 --retry-all-errors "${PAGE_URL%/}/scene/scene-worker.js" -o /tmp/scene-worker.js
