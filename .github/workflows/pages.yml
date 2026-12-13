@@ -66,11 +66,11 @@ jobs:
           npm install --no-audit --no-fund --save-exact onnxruntime-web@1.22.0
           cp node_modules/onnxruntime-web/dist/ort.min.js "$ROOT/_site/scene/yolo-assets/"
           cp node_modules/onnxruntime-web/dist/*.wasm node_modules/onnxruntime-web/dist/*.mjs "$ROOT/_site/scene/yolo-assets/"
-          cp node_modules/onnxruntime-web/LICENSE "$ROOT/_site/scene/yolo-assets/ORT-LICENSE.txt" || true
+          curl --fail --location --retry 3 https://raw.githubusercontent.com/microsoft/onnxruntime/v1.22.0/LICENSE -o "$ROOT/_site/scene/yolo-assets/ORT-LICENSE.txt"
           cd "$ROOT"
           curl --fail --location --retry 4 'https://huggingface.co/Stitch03/smart-triage-wound-cls/resolve/be289ca914c9aa899ac11e41f623b7e68cad729b/best.onnx' -o _site/scene/yolo-assets/wound.onnx
           curl --fail --location --retry 4 'https://huggingface.co/Stitch03/smart-triage-wound-cls/raw/be289ca914c9aa899ac11e41f623b7e68cad729b/README.md' -o _site/scene/yolo-assets/MODEL-CARD.md
-          python -m pip install --quiet onnxruntime==1.22.0
+          python -m pip install --quiet onnxruntime==1.24.1
           python - <<'PY'
           import ast, hashlib, json, pathlib
           import numpy as np
