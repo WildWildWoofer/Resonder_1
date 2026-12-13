@@ -56,6 +56,41 @@ jobs:
           test -s "$ROOT/_site/rppg/landmark-assets/vision.js"
           node --check "$ROOT/_site/rppg/landmark-worker.js"
           node --check "$ROOT/_site/rppg/pulse-worker.js"
+      - name: Build pinned YOLO wound crop classifier
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$PWD"
+          mkdir -p /tmp/frl-ort _site/scene/yolo-assets
+          cd /tmp/frl-ort
+          npm install --no-audit --no-fund --save-exact onnxruntime-web@1.22.0
+          cp node_modules/onnxruntime-web/dist/ort.min.js "$ROOT/_site/scene/yolo-assets/"
+          cp node_modules/onnxruntime-web/dist/*.wasm node_modules/onnxruntime-web/dist/*.mjs "$ROOT/_site/scene/yolo-assets/"
+          cp node_modules/onnxruntime-web/LICENSE "$ROOT/_site/scene/yolo-assets/ORT-LICENSE.txt" || true
+          cd "$ROOT"
+          curl --fail --location --retry 4 'https://huggingface.co/Stitch03/smart-triage-wound-cls/resolve/be289ca914c9aa899ac11e41f623b7e68cad729b/best.onnx' -o _site/scene/yolo-assets/wound.onnx
+          curl --fail --location --retry 4 'https://huggingface.co/Stitch03/smart-triage-wound-cls/raw/be289ca914c9aa899ac11e41f623b7e68cad729b/README.md' -o _site/scene/yolo-assets/MODEL-CARD.md
+          python -m pip install --quiet onnxruntime==1.22.0
+          python - <<'PY'
+          import ast, hashlib, json, pathlib
+          import numpy as np
+          import onnxruntime as ort
+          p = pathlib.Path('_site/scene/yolo-assets')
+          m = p / 'wound.onnx'
+          s = ort.InferenceSession(str(m), providers=['CPUExecutionProvider'])
+          meta = s.get_modelmeta().custom_metadata_map
+          names = ast.literal_eval(meta['names'])
+          labels = [names[i] if i in names else names[str(i)] for i in range(3)] if isinstance(names, dict) else names
+          assert sorted(labels) == ['burn', 'contusion', 'wound'], labels
+          shape = s.get_inputs()[0].shape
+          assert len(shape)==4 and shape[0]==1 and shape[1]==3 and isinstance(shape[2],int) and shape[2]==shape[3] and s.get_inputs()[0].type=='tensor(float)', shape
+          output = s.run(None, {s.get_inputs()[0].name: np.zeros(shape,dtype=np.float32)})[0]
+          assert output.size==3 and np.isfinite(output).all(), output
+          config = dict(labels=labels,size=shape[2],source='Stitch03/smart-triage-wound-cls',revision='be289ca914c9aa899ac11e41f623b7e68cad729b',sha256=hashlib.sha256(m.read_bytes()).hexdigest(),declared_license='Apache-2.0',task='crop classification; no negative class')
+          (p/'model.json').write_text(json.dumps(config,indent=2))
+          print(config, 'Smoke test:', output.tolist())
+          PY
+          node --check _site/scene/wound-worker.js
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:
@@ -93,3 +128,15 @@ jobs:
           node --check /tmp/scene-worker.js
           curl --fail --location --retry 5 --retry-all-errors "${PAGE_URL%/}/rppg/landmark-assets/pose_landmarker_lite.task" -o /tmp/pose.task
           test -s /tmp/pose.task
+
+      - name: Verify public YOLO assets
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 5 --retry-all-errors "${PAGE_URL%/}/scene/yolo-assets/model.json" -o /tmp/yolo-model.json
+          cat /tmp/yolo-model.json
+          curl --fail --location --retry 5 --retry-all-errors "${PAGE_URL%/}/scene/yolo-assets/wound.onnx" -o /tmp/wound.onnx
+          python -c "import hashlib,json; assert hashlib.sha256(open('/tmp/wound.onnx','rb').read()).hexdigest()==json.load(open('/tmp/yolo-model.json'))['sha256']"
+          curl --fail --location --retry 5 --retry-all-errors "${PAGE_URL%/}/scene/wound-worker.js" -o /tmp/wound-worker.js
+          node --check /tmp/wound-worker.js
