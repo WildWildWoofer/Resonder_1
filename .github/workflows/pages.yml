@@ -26,7 +26,7 @@ jobs:
         run: |
           mkdir -p _site
           cp index.html manifest.webmanifest sw.js icon-192.png icon-512.png .nojekyll _site/
-          cp -r assistant field rppg conversation _site/
+          cp -r assistant field rppg conversation scene _site/
           test -s _site/conversation/index.html
           test -s _site/conversation/manifest.webmanifest
           test -s _site/conversation/sw.js
@@ -34,6 +34,10 @@ jobs:
           node --check _site/conversation/kokoro-worker.js
           test -s _site/rppg/index.html
           test -s _site/rppg/sw.js
+          test -s _site/scene/index.html
+          node --check _site/scene/scene.js
+          node --check _site/scene/scene-worker.js
+          node --check _site/scene/sw.js
       - name: Build pinned local Face Landmarker assets
         shell: bash
         run: |
@@ -42,10 +46,12 @@ jobs:
           ROOT="$PWD"
           cd /tmp/frl-landmarks
           npm install --no-audit --no-fund --save-exact @mediapipe/tasks-vision@0.10.21 esbuild@0.25.0
-          printf 'export { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";\n' > entry.mjs
+          printf 'export { FaceLandmarker, PoseLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";\n' > entry.mjs
           ./node_modules/.bin/esbuild entry.mjs --bundle --format=iife --global-name=MPVision --outfile="$ROOT/_site/rppg/landmark-assets/vision.js"
           cp node_modules/@mediapipe/tasks-vision/wasm/* "$ROOT/_site/rppg/landmark-assets/wasm/"
           curl --fail --location --retry 3 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task' -o "$ROOT/_site/rppg/landmark-assets/face_landmarker.task"
+          curl --fail --location --retry 3 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task' -o "$ROOT/_site/rppg/landmark-assets/pose_landmarker_lite.task"
+          test -s "$ROOT/_site/rppg/landmark-assets/pose_landmarker_lite.task"
           test -s "$ROOT/_site/rppg/landmark-assets/face_landmarker.task"
           test -s "$ROOT/_site/rppg/landmark-assets/vision.js"
           node --check "$ROOT/_site/rppg/landmark-worker.js"
@@ -73,3 +79,17 @@ jobs:
 
           curl --fail --location --retry 5 --retry-all-errors "${PAGE_URL%/}/conversation/kokoro-worker.js" -o /tmp/kokoro-live.js
           grep -F 'kokoro-js@1.2.1' /tmp/kokoro-live.js
+
+      - name: Verify public Scene Lab
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 8 --retry-delay 3 --retry-all-errors "${PAGE_URL%/}/scene/" -o /tmp/scene.html
+          grep -F 'Responder-1 | Scene Lab' /tmp/scene.html
+          curl --fail --location --retry 5 --retry-all-errors "${PAGE_URL%/}/scene/scene.js" -o /tmp/scene.js
+          node --check /tmp/scene.js
+          curl --fail --location --retry 5 --retry-all-errors "${PAGE_URL%/}/scene/scene-worker.js" -o /tmp/scene-worker.js
+          node --check /tmp/scene-worker.js
+          curl --fail --location --retry 5 --retry-all-errors "${PAGE_URL%/}/rppg/landmark-assets/pose_landmarker_lite.task" -o /tmp/pose.task
+          test -s /tmp/pose.task
